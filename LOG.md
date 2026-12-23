@@ -4,6 +4,121 @@
 
 ---
 
+## 2026-12-13 · 第 28 轮：增量 H6（同物理口互斥、`.embproj` 便携工程、`docs/RUNBOOK.md` 与 Release 验证）
+
+### 交付内容
+
+- **同物理端口互斥（[`crates/embhub-core/src/source.rs`](crates/embhub-core/src/source.rs) + [`crates/embhub-core/src/lib.rs`](crates/embhub-core/src/lib.rs)）**：
+  - 实现 `normalize_port_name`（去除 `\\.\` / `\\?\` 前缀，Windows 忽略大小写）、进程级独占表与 RAII `PortLease`（`Drop` 自动归还），以及 `try_claim_port` / `is_port_claimed`。
+  - `SerialSource` 与独立发送句柄 `SerialSink` 均先申请 `PortLease` 再调用操作系统串口 `open`，结构体字段保证先释放系统串口句柄再释放 `lease`，避免同口重复打开竞争；`SerialSource::try_clone_sink` 共享原有读取会话的租约。
+  - 新增 3 项单测验证 Win32 别名归一化拒绝、`Drop` 释放重占与未碰系统即先拒同口打开。
+- **便携 `.embproj` 工程文件（[`crates/embhub-core/src/project.rs`](crates/embhub-core/src/project.rs)）**：
+  - 定义 `ProjectFile`（`schema_version = 1`）、`SerialPreset`、`ProjectError` 与 `load_project` / `save_project`；启用 `#[serde(deny_unknown_fields)]` 拒绝明文密码等未声明字段，并复用 `SerialFrame::validate`、`ParserConfig::validate`、`ssh::validate_profile` 拦截 5N2 等非法串口组合与非法主机参数。
+  - 新增 4 项单测覆盖往返读写、未知字段拒绝、版本与 5N2 串口拒绝、非法 SSH 配置拒绝。
+- **CLI 与桌面端工程集成（[`crates/embhub-cli/src/main.rs`](crates/embhub-cli/src/main.rs)、[`crates/embhub-app/src/main.rs`](crates/embhub-app/src/main.rs)、[`crates/embhub-app/ui/index.html`](crates/embhub-app/ui/index.html)）**：
+  - CLI 新增 `embhub-cli project <init|inspect|validate> --file <path.embproj> ... [--json]` 与 2 项测试。
+  - App 新增 `load_project_file` / `save_project_file`（默认落便携目录 `embhub-data/default.embproj`）、H6 界面/命令双向对称闸门、`project_commands_roundtrip_and_reject_invalid_files` 单测，并在参数区加入工程保存/加载面板（串口参数、默认解析器、Git 仓库、`sessions_root` 与 SSH 配置列表一键导入导出；运行中加载工程不覆盖已打开串口）。
+- **手册、验收与 Release 构建**：
+  - 新增 [`docs/RUNBOOK.md`](docs/RUNBOOK.md)，更新 [`scripts/accept.ps1`](scripts/accept.ps1)（增补 P1–P2 / J1–J2，全脚本保持纯 ASCII，共 30 项）、[`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)（G1–G22）与 [`README.md`](README.md)。
+  - 执行 `.\scripts\cargo.cmd build --release -p embhub-cli -p embhub-app` 并用 `.\target\release\embhub-cli.exe fingerprint --repo . --bin target\release\embhub-app.exe` 验证 Release 产物与二进制指纹采集正常。
+
+### 实测验证结果
+
+- `.\scripts\cargo.cmd clippy --all-targets -- -D warnings`：exit 0
+- `.\scripts\cargo.cmd test -p embhub-core`：**119 passed; 0 failed**
+- `.\scripts\cargo.cmd test -p embhub-cli`：**43 passed; 0 failed**
+- `.\scripts\cargo.cmd test -p embhub-app`：**36 passed; 0 failed**
+- `node crates\embhub-app\ui\layout.test.js`：**40 passed; 0 failed**
+- Node `vm.Script` 校验 [`ui/index.html`](crates/embhub-app/ui/index.html) 内联 JS 语法：exit 0
+- `.\scripts\cargo.cmd build --release -p embhub-cli -p embhub-app`：exit 0（2m 42s）
+- `git diff --quiet -- Cargo.lock`：exit 0（零新增依赖）
+
+---
+
+## 2026-12-13 · 第 27 轮：增量 H5（协议解析器、离线回放与原生 `<canvas>` 波形图）
+
+### 交付内容
+
+- **core（[`crates/embhub-core/src/parse.rs`](crates/embhub-core/src/parse.rs) + [`crates/embhub-core/src/lib.rs`](crates/embhub-core/src/lib.rs)）**：
+  - 实现实时与回放共享的确定性流式解析状态机 `StreamParser`，支持 `LineKv`（自动提取 `key=value`/单位）、`DelimitedHex`（帧头/帧尾/可选固定长）、`FixedLength` 与 `RawHex`，以及 `Sum8` / `Xor8` / `CRC16-MODBUS` 校验和。
+  - 修复并验证 `DelimitedHex` 前导杂散字节的跨分片一致性：引入 `pending_junk` 缓冲，确保 1 字节超细切片与整包输入产出的异常帧数量、错误标记、字段完全一致（SPEC A4）。
+  - 实现 `replay_and_parse`（通过 `LogStore::open_replay` + `StreamParser` 重建历史帧、固件指纹与 `duration_ms`）及 `export_replay`（支持 `.bin` / `.txt` / `.csv` 导出），零新增 crate；新增 6 项单测覆盖 CRC16 校验向量、实时=回放字节一致、杂散字节分片重同步、定长残尾及 SPEC A6 四问诊断与导出。
+- **cli（[`crates/embhub-cli/src/main.rs`](crates/embhub-cli/src/main.rs)）**：
+  - 新增 `embhub-cli replay --root <dir> --session <id> [--parser ...] [--export-bin|txt|csv ...] [--json]` 与 2 项参数/A6 端到端测试。
+- **app（[`crates/embhub-app/src/main.rs`](crates/embhub-app/src/main.rs) + [`crates/embhub-app/ui/index.html`](crates/embhub-app/ui/index.html)）**：
+  - 新增 `replay_session`、`parse_hex_stream`、`export_session_replay` 三个 Tauri 命令（与前端保持双向对称）及 `replay_parse_and_export_commands_match_on_live_and_disk_streams` 单测。
+  - 前端新增固定定位 `#replayOverlay` 与原生 `<canvas id="waveformCanvas">` 多通道波形绘图（按像素列做 min/max 下采样并标红异常帧竖线、可点击图例开关通道），接入串口接收区「实时解析 / 波形」（250ms 节流刷新，不阻断 `onBatch` 与 `chunks` 累积）以及「日志列表」与「Git 会话列表」两条「回放 / 波形」离线入口，支持关键词过滤、仅看异常帧与 CSV/TXT/BIN 导出。
+
+---
+
+## 2026-12-13 · 第 26 轮：增量 H4（基于系统 OpenSSH 的 SSH / SFTP 远程操作功能区）
+
+### 交付内容
+
+- **core（[`crates/embhub-core/src/ssh.rs`](crates/embhub-core/src/ssh.rs) + [`crates/embhub-core/src/lib.rs`](crates/embhub-core/src/lib.rs)）**：
+  - 复用系统 `ssh` / `scp`（实测 `OpenSSH_for_Windows_9.5p1`，OpenSSH 9+ 默认走 SFTP 协议），零新增 crate（`Cargo.lock` 保持未变）。
+  - 强制 `-o BatchMode=yes`、超时强杀、排空管道防死锁、输出截断与 UTF-8 边界处理、TOFU（`accept-new`）/ `strict` 主机密钥策略、`deny_unknown_fields` 禁止配置中出现密码字段。
+  - 提供 `exec` / `exec_and_log`（命令输出写入 v2 `LogStore` 并绑定固件指纹）、`transfer`（SFTP 上传下载）、`probe_toolchain`、`load_profiles` / `save_profiles`。
+  - 新增 8 项单测，覆盖参数注入拒绝、策略参数构造、错误分类、超时强杀、本地文件缺失前拒、本地回显命令写 v2 日志与回放校验、配置持久化。
+- **cli（[`crates/embhub-cli/src/main.rs`](crates/embhub-cli/src/main.rs)）**：
+  - 新增 `embhub-cli ssh <check|exec|upload|download> ... [--json]` 与 2 项参数/工具链测试。
+- **app（[`crates/embhub-app/src/main.rs`](crates/embhub-app/src/main.rs)、[`ui/layout.js`](crates/embhub-app/ui/layout.js)、[`ui/layout.test.js`](crates/embhub-app/ui/layout.test.js)、[`ui/index.html`](crates/embhub-app/ui/index.html)）**：
+  - 新增 `ssh_probe_toolchain`、`ssh_list_profiles`、`ssh_save_profiles`、`ssh_exec`、`ssh_sftp_transfer` 五个 Tauri 命令，继续保持前后端命令双向对称。
+  - `layout.js` 将 `ssh` 替换为 `SSH_TREE` 三区域（`ssh_conn` / `ssh_exec` / `ssh_sftp`），继续保留 `mountPlaceholder` 以满足既有结构约束；`layout.test.js` 增至 40 项。
+  - 前端提供配置管理、OpenSSH 工具链自检、常用嵌入式命令快捷执行、输出写入 v2 日志并跳转 Git 溯源、SFTP 上传下载。
+- **验收与文档**：[`scripts/accept.ps1`](scripts/accept.ps1) 新增 S1–S3（共 26 项），同步更新 [`README.md`](README.md) 与 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)（G1–G20）。
+
+### 实测验证结果
+
+- `cargo fmt --all --check`：exit 0
+- `cargo clippy --all-targets -- -D warnings`：exit 0
+- `cargo test -p embhub-core`：**106 passed; 0 failed**
+- `cargo test -p embhub-cli`：**39 passed; 0 failed**
+- `cargo test -p embhub-app`：**34 passed; 0 failed**
+- `cargo build -p embhub-app`：exit 0
+- `node crates\embhub-app\ui\layout.test.js`：**40 passed; 0 failed**
+- `.\scripts\accept.ps1`：**26 passed, 0 failed**
+- `git diff --quiet -- Cargo.lock`：exit 0（零新增依赖）
+
+---
+
+## 2026-12-13 · 第 25 轮：恢复工作区权限基线 + 增量 H3（Git 只读溯源功能区）
+
+### 环境阻塞定位与处理
+
+- **现象**：接手工作区后运行 `.\scripts\cargo.cmd`、`rustc.exe` 及 `embhub-cli.exe` 拉起的 `git` 子进程均返回 `-1073741502`（`0xC0000142`），`embhub-cli list` 报 `0xc06d007e`。
+- **根因**：遗留工作区被 Codex 沙箱设置了 `Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)` 与 `Everyone:(CI)(DENY)(DC)`，导致中等完整性终端拉起带 `Low` 标签的二进制时初始化失败。
+- **处理**：经用户授权在工作区执行 `icacls ... /setintegritylevel "(OI)(CI)Medium" /T /C /Q` 与 `/remove:d Everyone /T /C /Q`，并删除用户允许清理的 3 个遗留锁死二进制（`target\debug\embhub-app.exe.locked-20261015` / `.locked-t14` / `.locked-t29`）。修复后原基线 `accept.ps1` 20 项全 PASS。
+
+### 增量 H3 交付内容
+
+- **core（[`crates/embhub-core/src/git.rs`](crates/embhub-core/src/git.rs) + [`crates/embhub-core/src/lib.rs`](crates/embhub-core/src/lib.rs)）**：
+  - 走系统 `git` CLI，零新增 crate；提供 `repo_state`（含 `--porcelain` 前导空格保留与 unborn 分支处理）、`commit_log`、`commit_diff`（元信息 + `--stat` + unified diff）。
+  - 子进程引擎统一设置 `GIT_TERMINAL_PROMPT=0`、Windows `CREATE_NO_WINDOW`、超时强杀、排空管道防死锁、输出上限截断（回退到 UTF-8 字符边界）与 `GitError` 分类。
+  - 新增 `git_module_is_strictly_read_only` 只读闸门测试及超时、截断、空仓库、坏 revision、防参数注入等 9 项单测。
+- **cli（[`crates/embhub-cli/src/main.rs`](crates/embhub-cli/src/main.rs)）**：
+  - 新增 `embhub-cli git <state|log|diff> --repo <dir> [--limit N] [--rev <hash>] [--json]`。
+  - 新增双提交 + 双会话（`LogStore` v2 + `fingerprint::collect`）只读溯源闭环测试，验证从异常日志反查 commit diff 且不改变仓库状态。
+- **app（[`crates/embhub-app/src/main.rs`](crates/embhub-app/src/main.rs)、[`ui/layout.js`](crates/embhub-app/ui/layout.js)、[`ui/layout.test.js`](crates/embhub-app/ui/layout.test.js)、[`ui/index.html`](crates/embhub-app/ui/index.html)）**：
+  - 新增 Tauri 命令 `git_repo_state`、`git_commit_log`、`git_commit_diff`，全部只读并维持前后端命令双向对称。
+  - `layout.js` 将 `git` 从占位区转为 `GIT_TREE` 三区域（`git_status` / `git_commits` / `git_diff`），继续由唯一求解器托管；`layout.test.js` 增至 38 项。
+  - 前端实现仓库状态展示、按 `commit`/`bin_hash`/`dirty`/关键字过滤历史会话、提交历史关联徽章与只读 diff 渲染，并在串口指纹区与日志浮层增加「在 Git 中看 Diff」跳转；`switchFunction` 保持纯渲染切换不中断会话，所有 Git 顶层变量声明在首次 init 前防 TDZ，并用 `findInView` 读取停放在 `holder` 中的 Git DOM 控件，顺带修复 `syncRegionToggles()` 在非串口视图下早退跳过 `syncSidebar()` 的问题。
+- **验收与文档**：[`scripts/accept.ps1`](scripts/accept.ps1) 新增 H1–H3 自动项（共 23 项），同步更新 [`README.md`](README.md) 与 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)（G1–G19）。
+
+### 实测验证结果
+
+- `cargo fmt --all --check`：exit 0
+- `cargo clippy --all-targets -- -D warnings`：exit 0
+- `cargo test -p embhub-core`：**98 passed; 0 failed**
+- `cargo test -p embhub-cli`：**37 passed; 0 failed**
+- `cargo test -p embhub-app`：**33 passed; 0 failed**
+- `cargo build -p embhub-app`：exit 0
+- `node crates\embhub-app\ui\layout.test.js`：**38 passed; 0 failed**
+- `.\scripts\accept.ps1`：**23 passed, 0 failed**
+- `git diff --quiet -- Cargo.lock`：exit 0（零新增依赖）
+
+---
+
 ## 2026-10-16 · 第 24 轮：H2 启动即崩（TDZ）——修根因 + 堵住「启动静默退化」
 
 ### 用户实测现象

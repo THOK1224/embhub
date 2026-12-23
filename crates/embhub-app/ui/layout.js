@@ -84,23 +84,59 @@
       closable: false, // 侧边栏常驻，关掉就切不了功能了
       defaultVisible: true,
     },
-    // 占位区域：SSH / Git 本轮**只有一个区域**，里面只写「尚未实现」与计划范围，
-    // 不放任何控件（放个点了没反应的假按钮比空着更糟）。不可关闭（否则视图会空掉）。
-    ssh: {
-      id: "ssh",
-      title: "SSH",
+    // ---- H4：SSH / SFTP 功能区（三区域：左列连接与配置；右列命令执行 / SFTP 传输）----
+    ssh_conn: {
+      id: "ssh_conn",
+      title: "SSH 连接与配置",
+      minW: 300,
+      minH: 220,
+      weight: 0,
+      closable: false,
+      defaultVisible: true,
+    },
+    ssh_exec: {
+      id: "ssh_exec",
+      title: "远程命令执行",
+      minW: 320,
+      minH: 180,
+      weight: 2,
+      closable: false,
+      defaultVisible: true,
+    },
+    ssh_sftp: {
+      id: "ssh_sftp",
+      title: "SFTP 文件传输",
+      minW: 320,
+      minH: 150,
+      weight: 1,
+      closable: true,
+      defaultVisible: true,
+    },
+    // ---- H3：Git 溯源功能区（三区域：左列仓库与关联日志；右列提交历史 / Diff）----
+    git_status: {
+      id: "git_status",
+      title: "仓库与关联日志",
       minW: 320,
       minH: 220,
       weight: 1,
       closable: false,
       defaultVisible: true,
     },
-    git: {
-      id: "git",
-      title: "Git",
-      minW: 320,
-      minH: 220,
+    git_commits: {
+      id: "git_commits",
+      title: "提交历史",
+      minW: 300,
+      minH: 150,
       weight: 1,
+      closable: true,
+      defaultVisible: true,
+    },
+    git_diff: {
+      id: "git_diff",
+      title: "提交 Diff",
+      minW: 320,
+      minH: 180,
+      weight: 2,
       closable: false,
       defaultVisible: true,
     },
@@ -131,6 +167,44 @@
           { id: "row-tx", kind: "leaf", region: "tx" },
           { id: "row-rx", kind: "leaf", region: "rx" },
           { id: "row-events", kind: "leaf", region: "events" },
+        ],
+      },
+    ],
+  };
+
+  /** SSH / SFTP 功能区分割树（H4）：左列连接与配置，右列远程命令执行 + SFTP 文件传输。 */
+  const SSH_TREE = {
+    id: "ssh-root",
+    kind: "cols",
+    gap: 8,
+    children: [
+      { id: "ssh-left", kind: "leaf", region: "ssh_conn" },
+      {
+        id: "ssh-right",
+        kind: "rows",
+        gap: 8,
+        children: [
+          { id: "ssh-row-exec", kind: "leaf", region: "ssh_exec" },
+          { id: "ssh-row-sftp", kind: "leaf", region: "ssh_sftp" },
+        ],
+      },
+    ],
+  };
+
+  /** Git 功能区分割树（H3）：左列仓库状态与会话关联，右列提交历史 + Diff 查看。 */
+  const GIT_TREE = {
+    id: "git-root",
+    kind: "cols",
+    gap: 8,
+    children: [
+      { id: "git-left", kind: "leaf", region: "git_status" },
+      {
+        id: "git-right",
+        kind: "rows",
+        gap: 8,
+        children: [
+          { id: "git-row-commits", kind: "leaf", region: "git_commits" },
+          { id: "git-row-diff", kind: "leaf", region: "git_diff" },
         ],
       },
     ],
@@ -174,18 +248,14 @@
     ssh: {
       id: "ssh",
       label: "SSH",
-      planned: true,
-      tree: shellTree({ id: "ssh-body", kind: "leaf", region: "ssh" }),
-      note: "尚未实现。计划范围：连接管理（host/port/用户/密钥）、远端命令执行与输出、"
-        + "SFTP 基础文件操作、会话日志。本轮只搭好入口与布局，不放任何假控件。",
+      planned: false,
+      tree: shellTree(SSH_TREE),
     },
     git: {
       id: "git",
       label: "Git",
-      planned: true,
-      tree: shellTree({ id: "git-body", kind: "leaf", region: "git" }),
-      note: "尚未实现。计划范围：仓库选择与状态总览、提交历史、分支切换、"
-        + "暂存/提交/推送拉取、diff 查看。本轮只搭好入口与布局，不放任何假控件。",
+      planned: false,
+      tree: shellTree(GIT_TREE),
     },
   };
 
@@ -643,6 +713,8 @@
     REGION_ORDER,
     SIDEBAR_ID,
     TREE,
+    SSH_TREE,
+    GIT_TREE,
     FUNCTIONS,
     FUNCTION_ORDER,
     treeRegions,

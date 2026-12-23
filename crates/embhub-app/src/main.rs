@@ -18,7 +18,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -1003,6 +1003,261 @@ fn list_sessions(root: Option<String>) -> Result<SessionListDto, String> {
     Ok(session_list_dto(embhub_core::list_sessions(&root)))
 }
 
+fn clean_git_repo_arg(repo: &str) -> Result<PathBuf, String> {
+    let trimmed = repo.trim();
+    if trimmed.is_empty() {
+        return Err("请先填写 Git 仓库路径".to_string());
+    }
+    Ok(PathBuf::from(trimmed))
+}
+
+/// 读取 Git 仓库的只读状态（分支 / HEAD / dirty / 变更文件列表）。
+#[tauri::command]
+fn git_repo_state(repo: String) -> Result<embhub_core::RepoState, String> {
+    let path = clean_git_repo_arg(&repo)?;
+    embhub_core::git::repo_state(&path).map_err(|e| e.to_string())
+}
+
+/// 读取 Git 仓库的只读提交历史。
+#[tauri::command]
+fn git_commit_log(
+    repo: String,
+    limit: Option<usize>,
+) -> Result<Vec<embhub_core::CommitEntry>, String> {
+    let path = clean_git_repo_arg(&repo)?;
+    let n = limit.unwrap_or(embhub_core::DEFAULT_LOG_LIMIT);
+    embhub_core::git::commit_log(&path, n).map_err(|e| e.to_string())
+}
+
+/// 读取指定提交的只读 diff 与元信息。
+#[tauri::command]
+fn git_commit_diff(repo: String, rev: String) -> Result<embhub_core::CommitDiff, String> {
+    let path = clean_git_repo_arg(&repo)?;
+    embhub_core::git::commit_diff(&path, &rev).map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------------------
+// SSH / SFTP（H4：基于系统 OpenSSH，绿色便携配置 + 日志绑定指纹）
+// ---------------------------------------------------------------------------
+
+fn ssh_profiles_path() -> PathBuf {
+    resolve_data_dir().join("ssh_profiles.json")
+}
+
+/// 探测本机系统 OpenSSH 工具链可用性。
+#[tauri::command]
+fn ssh_probe_toolchain() -> embhub_core::SshToolchainStatus {
+    embhub_core::ssh::probe_toolchain()
+}
+
+/// 读取便携 SSH 主机配置列表（不含明文密码）。
+#[tauri::command]
+fn ssh_list_profiles() -> Result<Vec<embhub_core::SshProfile>, String> {
+    embhub_core::ssh::load_profiles(&ssh_profiles_path())
+}
+
+/// 校验并保存便携 SSH 主机配置列表。
+#[tauri::command]
+fn ssh_save_profiles(profiles: Vec<embhub_core::SshProfile>) -> Result<usize, String> {
+    embhub_core::ssh::save_profiles(&ssh_profiles_path(), &profiles)?;
+    Ok(profiles.len())
+}
+
+/// 非交互执行远端命令；`log_to_store` 为真时同步写入 v2 会话日志并绑定固件指纹。
+#[tauri::command]
+fn ssh_exec(
+    profile: embhub_core::SshProfile,
+    command: String,
+    timeout_ms: Option<u64>,
+    log_to_store: Option<bool>,
+) -> Result<embhub_core::SshExecResult, String> {
+    let ms = timeout_ms.unwrap_or(embhub_core::DEFAULT_EXEC_TIMEOUT_MS);
+    if log_to_store.unwrap_or(true) {
+        let sessions_root = resolve_data_dir().join("sessions");
+        embhub_core::ssh::exec_and_log(&profile, &command, ms, &sessions_root)
+            .map_err(|e| e.to_string())
+    } else {
+        embhub_core::ssh::exec(&profile, &command, ms).map_err(|e| e.to_string())
+    }
+}
+
+/// 通过 SFTP 协议上传或下载文件。
+#[tauri::command]
+fn ssh_sftp_transfer(
+    profile: embhub_core::SshProfile,
+    direction: String,
+    local_path: String,
+    remote_path: String,
+    timeout_ms: Option<u64>,
+) -> Result<embhub_core::SshTransferResult, String> {
+    let dir = match direction.trim().to_ascii_lowercase().as_str() {
+        "upload" => embhub_core::TransferDirection::Upload,
+        "download" => embhub_core::TransferDirection::Download,
+        other => {
+            return Err(format!(
+                "direction 只能是 upload | download（实际 {other:?}）"
+            ))
+        }
+    };
+    let ms = timeout_ms.unwrap_or(embhub_core::DEFAULT_TRANSFER_TIMEOUT_MS);
+    embhub_core::ssh::transfer(&profile, dir, Path::new(&local_path), &remote_path, ms)
+        .map_err(|e| e.to_string())
+}
+
+#[derive(serde::Deserialize)]
+struct HexChunkDto {
+    t_mono: u64,
+    hex: String,
+}
+
+#[derive(serde::Serialize)]
+struct LiveParseDto {
+    summary: embhub_core::ParseSummary,
+    frames: Vec<embhub_core::Frame>,
+}
+
+#[derive(serde::Serialize)]
+struct ExportReplayDto {
+    path: String,
+    bytes: usize,
+    format: String,
+}
+
+/// 离线回放与协议帧解析（与实时解析共享同一核心状态机）。
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+fn replay_session(
+    root: Option<String>,
+    session_id: String,
+    parser: String,
+    header_hex: Option<String>,
+    trailer_hex: Option<String>,
+    frame_len: Option<usize>,
+    checksum: Option<String>,
+    limit: Option<usize>,
+) -> Result<embhub_core::ReplayParseReport, String> {
+    if session_id.trim().is_empty() {
+        return Err("请指定要回放的 session_id".to_string());
+    }
+    let cfg = embhub_core::ParserConfig::from_parts(
+        &parser,
+        header_hex.as_deref(),
+        trailer_hex.as_deref(),
+        frame_len,
+        checksum.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+    let root_dir = sessions_root_for(root.as_deref());
+    let cap = Some(
+        limit
+            .unwrap_or(embhub_core::DEFAULT_REPLAY_FRAME_LIMIT)
+            .max(1),
+    );
+    embhub_core::replay_and_parse(&root_dir, session_id.trim(), cfg, cap).map_err(|e| e.to_string())
+}
+
+/// 解析实时接收缓冲区中的十六进制分片（与 `replay_session` 共用同一解析引擎）。
+#[tauri::command]
+fn parse_hex_stream(
+    chunks: Vec<HexChunkDto>,
+    parser: String,
+    header_hex: Option<String>,
+    trailer_hex: Option<String>,
+    frame_len: Option<usize>,
+    checksum: Option<String>,
+) -> Result<LiveParseDto, String> {
+    let cfg = embhub_core::ParserConfig::from_parts(
+        &parser,
+        header_hex.as_deref(),
+        trailer_hex.as_deref(),
+        frame_len,
+        checksum.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+    let mut decoded: Vec<(u64, Vec<u8>)> = Vec::with_capacity(chunks.len());
+    for item in &chunks {
+        let bytes = embhub_core::parse_hex_bytes(&item.hex).map_err(|e| e.to_string())?;
+        decoded.push((item.t_mono, bytes));
+    }
+    let iter = decoded
+        .iter()
+        .map(|(t_mono, bytes)| (*t_mono, bytes.as_slice()));
+    let (frames, summary) = embhub_core::parse_chunks(cfg, iter).map_err(|e| e.to_string())?;
+    Ok(LiveParseDto { summary, frames })
+}
+
+/// 将指定会话的原始字节或解析帧导出为 `.bin` / `.txt` / `.csv`。
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+fn export_session_replay(
+    root: Option<String>,
+    session_id: String,
+    parser: String,
+    header_hex: Option<String>,
+    trailer_hex: Option<String>,
+    frame_len: Option<usize>,
+    checksum: Option<String>,
+    format: String,
+    dest_path: Option<String>,
+) -> Result<ExportReplayDto, String> {
+    if session_id.trim().is_empty() {
+        return Err("请指定要导出的 session_id".to_string());
+    }
+    let cfg = embhub_core::ParserConfig::from_parts(
+        &parser,
+        header_hex.as_deref(),
+        trailer_hex.as_deref(),
+        frame_len,
+        checksum.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+    let fmt = embhub_core::ExportFormat::parse_name(&format).map_err(|e| e.to_string())?;
+    let ext = match fmt {
+        embhub_core::ExportFormat::Bin => "bin",
+        embhub_core::ExportFormat::Txt => "txt",
+        embhub_core::ExportFormat::Csv => "csv",
+    };
+    let out_path = match dest_path {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
+        _ => resolve_data_dir()
+            .join("exports")
+            .join(format!("{}.{ext}", session_id.trim())),
+    };
+    let root_dir = sessions_root_for(root.as_deref());
+    let bytes = embhub_core::export_replay(&root_dir, session_id.trim(), cfg, fmt, &out_path)
+        .map_err(|e| e.to_string())?;
+    Ok(ExportReplayDto {
+        path: out_path.display().to_string(),
+        bytes,
+        format: ext.to_string(),
+    })
+}
+
+fn resolve_project_path(path: Option<String>) -> PathBuf {
+    match path {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
+        _ => resolve_data_dir().join("default.embproj"),
+    }
+}
+
+/// 加载并校验 `.embproj` 便携工程文件。
+#[tauri::command]
+fn load_project_file(path: Option<String>) -> Result<embhub_core::ProjectFile, String> {
+    let target = resolve_project_path(path);
+    embhub_core::load_project(&target).map_err(|e| e.to_string())
+}
+
+/// 校验并保存 `.embproj` 便携工程文件，返回实际写入路径。
+#[tauri::command]
+fn save_project_file(
+    path: Option<String>,
+    project: embhub_core::ProjectFile,
+) -> Result<String, String> {
+    let target = resolve_project_path(path);
+    embhub_core::save_project(&target, &project).map_err(|e| e.to_string())?;
+    Ok(target.display().to_string())
+}
+
 /// 应用的私有数据目录（WebView2 缓存、会话日志都放这里）。
 ///
 /// 为什么不用 Tauri 默认的 `app_local_data_dir()`（即 `%LOCALAPPDATA%\<identifier>`）：
@@ -1035,7 +1290,20 @@ fn main() {
             send_data,
             start_timed_send,
             stop_timed_send,
-            list_sessions
+            list_sessions,
+            git_repo_state,
+            git_commit_log,
+            git_commit_diff,
+            ssh_probe_toolchain,
+            ssh_list_profiles,
+            ssh_save_profiles,
+            ssh_exec,
+            ssh_sftp_transfer,
+            replay_session,
+            parse_hex_stream,
+            export_session_replay,
+            load_project_file,
+            save_project_file
         ])
         .setup(|app| {
             let data_dir = resolve_data_dir();
@@ -1802,6 +2070,13 @@ mod tests {
             "refreshStats",
             "setRunning",
             "checkTracksWritten",
+            "findInView",
+            "bindGitControls",
+            "maybeLoadGitView",
+            "bindSshControls",
+            "maybeLoadSshView",
+            "bindReplayControls",
+            "bindProjectControls",
         ];
         let mut checked_decls = 0usize;
         for fn_name in init_path_fns {
@@ -1866,6 +2141,166 @@ mod tests {
                 && html.contains("openSelftest(\"bootError\")"),
             "错误红条里也要能一键跑自检"
         );
+
+        // ---- ⑭ H3：Git 溯源功能区去占位、区域树化、严格只读 ----
+        for id in ["git_status", "git_commits", "git_diff"] {
+            let block = region_block(layout, id);
+            assert!(
+                block.contains(&format!("id: \"{id}\"")),
+                "Git 区域 {id} 必须定义在 layout.js 的区域表里"
+            );
+            for key in ["minW", "minH"] {
+                let v = number_after(block, key);
+                assert!(v > 0, "Git 区域 {id} 的 {key} 必须 > 0");
+            }
+            assert!(
+                block.contains("weight:")
+                    && block.contains("closable:")
+                    && block.contains("defaultVisible:"),
+                "Git 区域 {id} 必须声明 weight / closable / defaultVisible"
+            );
+        }
+        assert!(
+            layout.contains("const GIT_TREE =") && layout.contains("tree: shellTree(GIT_TREE)"),
+            "Git 功能区必须使用唯一求解器托管的 GIT_TREE"
+        );
+        let git_fn_block = layout
+            .split_once("    git: {")
+            .and_then(|(_, rest)| rest.split_once("\n    },"))
+            .map(|(b, _)| b)
+            .expect("FUNCTIONS 里必须有 git 定义");
+        assert!(
+            git_fn_block.contains("planned: false"),
+            "H3 完成后 Git 功能区必须是 planned: false，实际: {git_fn_block}"
+        );
+        for cmd in ["git_repo_state", "git_commit_log", "git_commit_diff"] {
+            assert!(
+                html.contains(&format!("invoke(\"{cmd}\"")),
+                "前端必须接入只读 Git 命令 `{cmd}`"
+            );
+        }
+        for need_id in [
+            "id=\"gitRepoInput\"",
+            "id=\"gitFilterInput\"",
+            "id=\"gitSessionList\"",
+            "id=\"gitCommitList\"",
+            "id=\"gitDiffBody\"",
+        ] {
+            assert!(
+                html.contains(need_id),
+                "Git 功能区缺少核心交互元素 `{need_id}`"
+            );
+        }
+        for forbidden_ui in ["git checkout", "git reset", "git switch", "git stash"] {
+            assert!(
+                !html.contains(forbidden_ui),
+                "前端不得出现改动仓库状态的 git 命令 `{forbidden_ui}`"
+            );
+        }
+
+        // ---- ⑮ H4：SSH / SFTP 功能区去占位、区域树化、无明文密码 ----
+        for id in ["ssh_conn", "ssh_exec", "ssh_sftp"] {
+            let block = region_block(layout, id);
+            assert!(
+                block.contains(&format!("id: \"{id}\"")),
+                "SSH 区域 {id} 必须定义在 layout.js 的区域表里"
+            );
+            for key in ["minW", "minH"] {
+                let v = number_after(block, key);
+                assert!(v > 0, "SSH 区域 {id} 的 {key} 必须 > 0");
+            }
+            assert!(
+                block.contains("weight:")
+                    && block.contains("closable:")
+                    && block.contains("defaultVisible:"),
+                "SSH 区域 {id} 必须声明 weight / closable / defaultVisible"
+            );
+        }
+        assert!(
+            layout.contains("const SSH_TREE =") && layout.contains("tree: shellTree(SSH_TREE)"),
+            "SSH 功能区必须使用唯一求解器托管的 SSH_TREE"
+        );
+        let ssh_fn_block = layout
+            .split_once("    ssh: {")
+            .and_then(|(_, rest)| rest.split_once("\n    },"))
+            .map(|(b, _)| b)
+            .expect("FUNCTIONS 里必须有 ssh 定义");
+        assert!(
+            ssh_fn_block.contains("planned: false"),
+            "H4 完成后 SSH 功能区必须是 planned: false，实际: {ssh_fn_block}"
+        );
+        for cmd in [
+            "ssh_probe_toolchain",
+            "ssh_list_profiles",
+            "ssh_save_profiles",
+            "ssh_exec",
+            "ssh_sftp_transfer",
+        ] {
+            assert!(
+                html.contains(&format!("invoke(\"{cmd}\"")),
+                "前端必须接入 SSH 命令 `{cmd}`"
+            );
+        }
+        for need_id in [
+            "id=\"sshHostInput\"",
+            "id=\"sshCmdInput\"",
+            "id=\"sshExecBtn\"",
+            "id=\"sshOutput\"",
+            "id=\"sshUploadBtn\"",
+            "id=\"sshDownloadBtn\"",
+        ] {
+            assert!(
+                html.contains(need_id),
+                "SSH 功能区缺少核心交互元素 `{need_id}`"
+            );
+        }
+        assert!(
+            !html.contains("type=\"password\""),
+            "SSH 第一期不得采集或存储明文密码"
+        );
+
+        // ---- ⑯ H5：协议解析、离线回放与波形浮层（与实时管线共享 StreamParser）----
+        for cmd in [
+            "replay_session",
+            "parse_hex_stream",
+            "export_session_replay",
+        ] {
+            assert!(
+                html.contains(&format!("invoke(\"{cmd}\"")),
+                "前端必须接入 H5 解析/回放命令 `{cmd}`"
+            );
+        }
+        for need_id in [
+            "id=\"openLiveWave\"",
+            "id=\"replayOverlay\"",
+            "id=\"waveformCanvas\"",
+            "id=\"replayFramesBody\"",
+            "id=\"replayParserKind\"",
+            "id=\"replayExportBtn\"",
+        ] {
+            assert!(
+                html.contains(need_id),
+                "H5 解析/波形界面缺少核心元素 `{need_id}`"
+            );
+        }
+
+        // ---- ⑰ H6：.embproj 便携工程文件读写绑定 ----------------------------
+        for cmd in ["load_project_file", "save_project_file"] {
+            assert!(
+                html.contains(&format!("invoke(\"{cmd}\"")),
+                "前端必须接入 H6 工程配置命令 `{cmd}`"
+            );
+        }
+        for need_id in [
+            "id=\"projectPath\"",
+            "id=\"projectLoadBtn\"",
+            "id=\"projectSaveBtn\"",
+        ] {
+            assert!(
+                html.contains(need_id),
+                "H6 工程配置面板缺少核心元素 `{need_id}`"
+            );
+        }
     }
 
     /// 取 <script> 内联脚本区（返回脚本文本与它在文件里起始行的偏移，用于统一行号）。
@@ -2939,6 +3374,212 @@ mod tests {
             "应记录自动停止原因，实际 {:?}",
             info.note
         );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    // ---- H3：Git 只读 Tauri 命令适配层 -------------------------------------
+
+    #[test]
+    fn git_commands_reject_empty_repo_and_surface_errors() {
+        assert!(git_repo_state(String::new()).is_err());
+        assert!(git_repo_state("   ".to_string()).is_err());
+        assert!(git_commit_log("  ".to_string(), Some(10)).is_err());
+        assert!(git_commit_diff("".to_string(), "HEAD".to_string()).is_err());
+
+        let ghost = temp_root("git-ghost").join("not-here");
+        let err = git_repo_state(ghost.display().to_string()).unwrap_err();
+        assert!(
+            err.contains("不是有效的 Git 仓库"),
+            "错误必须保留 core 分类说明: {err}"
+        );
+    }
+
+    #[test]
+    fn git_commands_read_repo_state_log_and_diff_and_reject_bad_rev() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let repo_str = repo.display().to_string();
+
+        let st = git_repo_state(repo_str.clone()).unwrap();
+        let head = st.head.as_deref().expect("本仓库应有 HEAD");
+        assert_eq!(head.len(), 40);
+
+        let log = git_commit_log(repo_str.clone(), Some(5)).unwrap();
+        assert!(!log.is_empty());
+        assert_eq!(log[0].hash, head);
+
+        let diff = git_commit_diff(repo_str.clone(), head.to_string()).unwrap();
+        assert_eq!(diff.hash, head);
+
+        let bad = git_commit_diff(repo_str, "--help".to_string()).unwrap_err();
+        assert!(bad.contains("无效的提交标识"), "{bad}");
+    }
+
+    // ---- H4：SSH / SFTP Tauri 命令适配层 ---------------------------------
+
+    fn sample_ssh_profile(host: &str) -> embhub_core::SshProfile {
+        embhub_core::SshProfile {
+            name: "test-board".to_string(),
+            host: host.to_string(),
+            port: 22,
+            user: "root".to_string(),
+            identity_file: None,
+            known_hosts_file: None,
+            host_key_policy: embhub_core::HostKeyPolicy::AcceptNew,
+            connect_timeout_secs: 5,
+            repo_path: None,
+            bin_path: None,
+        }
+    }
+
+    #[test]
+    fn ssh_commands_probe_toolchain_and_reject_invalid_inputs() {
+        let st = ssh_probe_toolchain();
+        assert!(st.ssh_available, "本机应检测到 OpenSSH: {st:?}");
+        assert!(st.scp_available, "{st:?}");
+
+        let bad_host = sample_ssh_profile("-oProxyCommand=bad");
+        assert!(ssh_exec(bad_host.clone(), "uname -a".to_string(), None, Some(false)).is_err());
+
+        let ok_host = sample_ssh_profile("127.0.0.1");
+        assert!(ssh_exec(ok_host.clone(), "   ".to_string(), None, Some(false)).is_err());
+
+        let bad_dir = ssh_sftp_transfer(
+            ok_host.clone(),
+            "sideways".to_string(),
+            "a.bin".to_string(),
+            "/tmp/a.bin".to_string(),
+            None,
+        )
+        .unwrap_err();
+        assert!(bad_dir.contains("direction 只能是"), "{bad_dir}");
+
+        let ghost = temp_root("ssh-upload").join("missing-fw.bin");
+        assert!(ssh_sftp_transfer(
+            ok_host,
+            "upload".to_string(),
+            ghost.display().to_string(),
+            "/tmp/fw.bin".to_string(),
+            None
+        )
+        .is_err());
+    }
+
+    // ---- H5：协议解析、离线回放与多格式导出适配层 --------------------------
+
+    #[test]
+    fn replay_parse_and_export_commands_match_on_live_and_disk_streams() {
+        let root = temp_root("app-replay");
+        let store = embhub_core::store::LogStore::new(&root, 4096);
+        let sid = store
+            .create_session(&embhub_core::store::SessionMeta::new("loopback:COM1"))
+            .unwrap();
+        store
+            .append(
+                &sid,
+                &embhub_core::store::Chunk {
+                    t_mono: 10_000,
+                    payload: b"TICK 1 temp=26.5C\nTICK 2 ",
+                },
+            )
+            .unwrap();
+        store
+            .append(
+                &sid,
+                &embhub_core::store::Chunk {
+                    t_mono: 22_000,
+                    payload: b"temp=27.0C\n",
+                },
+            )
+            .unwrap();
+        store.seal(&sid).unwrap();
+
+        let root_str = root.display().to_string();
+        let disk_report = replay_session(
+            Some(root_str.clone()),
+            sid.0.clone(),
+            "line_kv".to_string(),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+        let live_report = parse_hex_stream(
+            vec![
+                HexChunkDto {
+                    t_mono: 10_000,
+                    hex: embhub_core::format_hex_spaced(b"TICK 1 temp=26.5C\nTICK 2 "),
+                },
+                HexChunkDto {
+                    t_mono: 22_000,
+                    hex: embhub_core::format_hex_spaced(b"temp=27.0C\n"),
+                },
+            ],
+            "line_kv".to_string(),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(disk_report.summary, live_report.summary);
+        assert_eq!(disk_report.frames, live_report.frames);
+
+        let csv_path = root.join("exports/report.csv");
+        let exported = export_session_replay(
+            Some(root_str),
+            sid.0,
+            "line_kv".to_string(),
+            None,
+            None,
+            None,
+            None,
+            "csv".to_string(),
+            Some(csv_path.display().to_string()),
+        )
+        .unwrap();
+        assert_eq!(exported.format, "csv");
+        assert!(exported.bytes > 0);
+        assert!(csv_path.exists());
+
+        assert!(parse_hex_stream(vec![], "bad_kind".to_string(), None, None, None, None).is_err());
+
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    // ---- H6：.embproj 便携工程文件命令适配层 ------------------------------
+
+    #[test]
+    fn project_commands_roundtrip_and_reject_invalid_files() {
+        let root = temp_root("app-proj");
+        let path = root.join("workspace.embproj");
+        let proj = embhub_core::ProjectFile {
+            name: "stm32-board".to_string(),
+            serial: embhub_core::SerialPreset {
+                port: "COM8".to_string(),
+                baud: 921_600,
+                ..Default::default()
+            },
+            git_repo: "firmware".to_string(),
+            ..Default::default()
+        };
+
+        let saved_to = save_project_file(Some(path.display().to_string()), proj.clone()).unwrap();
+        assert_eq!(PathBuf::from(&saved_to), path);
+        let loaded = load_project_file(Some(saved_to)).unwrap();
+        assert_eq!(loaded, proj);
+
+        let missing = root.join("nope.embproj");
+        assert!(load_project_file(Some(missing.display().to_string())).is_err());
+
         std::fs::remove_dir_all(&root).ok();
     }
 }

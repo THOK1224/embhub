@@ -9,28 +9,55 @@
 //! - [`pipeline`]：PLAN 4.3 流式管线（落盘无损 + 有界显示队列背压）。
 //! - [`session`]：SPEC 3.4 `Session`（源 + 落盘 + 发送的最小实现）。
 //! - [`fingerprint`]：SPEC 3.5 `FirmwareFingerprint`（日志绑固件版本）。
+//! - [`git`]：只读 Git 溯源查询（走系统 git CLI，带超时与错误分类）。
+//! - [`parse`]：协议帧解析（`LineKv`/`DelimitedHex`/`FixedLength`/`RawHex`）与离线回放。
+//! - [`project`]：`.embproj` 便携工程文件读写与严格校验。
+//! - [`ssh`]：基于系统 OpenSSH 的非交互命令执行、SFTP 传输与便携配置管理。
 //! - [`crc`] / [`sha256`]：CRC32 与 SHA-256，纯软件实现，无第三方依赖。
 
 #![forbid(unsafe_code)]
 
 pub mod crc;
 pub mod fingerprint;
+pub mod git;
+pub mod parse;
 pub mod pipeline;
+pub mod project;
 pub mod session;
 pub mod sha256;
 pub mod source;
+pub mod ssh;
 pub mod store;
 
 pub use fingerprint::{Field as FingerprintField, FirmwareFingerprint};
+pub use git::{
+    ChangedFile, CommitDiff, CommitEntry, GitError, RepoState, DEFAULT_DIFF_MAX_BYTES,
+    DEFAULT_GIT_TIMEOUT_MS, DEFAULT_LOG_LIMIT, MAX_LOG_LIMIT,
+};
+pub use parse::{
+    crc16_modbus, export_replay, format_hex_spaced, parse_chunks, parse_hex_bytes,
+    replay_and_parse, verify_checksum, ChecksumKind, ExportFormat, FieldValue, Frame, ParseError,
+    ParseSummary, ParsedField, ParserConfig, ReplayHeaderSummary, ReplayParseReport, StreamParser,
+    DEFAULT_RAW_HEX_CHUNK_BYTES, DEFAULT_REPLAY_FRAME_LIMIT, MAX_FRAME_BYTES,
+};
 pub use pipeline::{
     DisplayBatch, Pipeline, PipelineConfig, PipelineStats, StopReason, DEFAULT_BATCH_BYTES,
     DEFAULT_BATCH_TIMEOUT_MS, DEFAULT_DISPLAY_CAPACITY,
+};
+pub use project::{
+    load_project, save_project, ProjectError, ProjectFile, SerialPreset, PROJECT_SCHEMA_VERSION,
 };
 pub use session::{Session, SessionError, SessionSnapshot};
 pub use source::{
     describe_serial, mono_now, Block, ByteSink, ByteSource, DataBits, FlowControl, MonoMicros,
     Parity, SerialConfig, SerialFrame, SerialFrameSettings, SerialSink, SerialSource, SinkError,
     SourceError, StopBits, SyntheticConfig, SyntheticSink, SyntheticSource,
+};
+pub use source::{is_port_claimed, normalize_port_name, try_claim_port, PortLease};
+pub use ssh::{
+    HostKeyPolicy, SshError, SshExecResult, SshProfile, SshToolchainStatus, SshTransferResult,
+    TransferDirection, DEFAULT_CONNECT_TIMEOUT_SECS, DEFAULT_EXEC_TIMEOUT_MS,
+    DEFAULT_SSH_OUTPUT_MAX_BYTES, DEFAULT_SSH_PORT, DEFAULT_TRANSFER_TIMEOUT_MS,
 };
 pub use store::{
     list_sessions, read_session_header, Chunk, FingerprintSection, LogStore, ReplaySource,

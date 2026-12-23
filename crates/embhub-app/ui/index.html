@@ -175,6 +175,93 @@
     #selftestVerdict { font-size: 16px; font-weight: 600; }
     #selftestVerdict.pass { color: #7ee787; }
     #selftestVerdict.fail { color: #ff7b72; }
+    /* H3：Git 溯源功能区样式（全部滚动留在区域内部，不用绝对定位） */
+    #gitRepoInput, #gitSessionsRoot, #gitFilterInput { flex: 1 1 auto; min-width: 120px; }
+    .git-summary {
+      background: #0e1014; border: 1px solid #2a2f3a; border-radius: 4px; padding: 6px 8px;
+      font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+    }
+    .git-changes { max-height: 100px; overflow: auto; margin-top: 4px; font-size: 12px; }
+    .git-list {
+      flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .git-item {
+      border: 1px solid #2a2f3a; border-radius: 4px; padding: 6px 8px; font-size: 12px;
+      background: #13161c; display: flex; flex-direction: column; gap: 4px;
+    }
+    .git-item.clickable { cursor: pointer; }
+    .git-item.clickable:hover { border-color: #3d63a3; background: #1a202b; }
+    .git-item.active { border-color: #8ab4f8; background: #1c2738; }
+    .git-item .head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .git-badge {
+      display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 11px;
+      background: #233044; color: #8ab4f8; border: 1px solid #354c70; cursor: pointer;
+    }
+    .git-badge.clean { background: #1f4d2b; color: #9be8a8; border-color: #2f6e3f; cursor: default; }
+    .git-badge.dirty { background: #4c3b19; color: #e3b341; border-color: #705825; cursor: default; }
+    .git-diff-stat {
+      flex: 0 0 auto; max-height: 120px; overflow: auto; margin: 0; padding: 6px 8px;
+      background: #111419; border: 1px solid #2a2f3a; border-radius: 4px;
+      font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    #gitDiffBody {
+      flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto;
+      background: #0e1014; border: 1px solid #2a2f3a; border-radius: 4px; padding: 6px 8px;
+      font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+      user-select: text;
+    }
+    .diff-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .diff-add { color: #7ee787; background: #12261a; }
+    .diff-del { color: #ff7b72; background: #2c1618; }
+    .diff-hunk { color: #8ab4f8; background: #162133; }
+    .diff-meta { color: #9aa4b2; }
+    /* H4：SSH / SFTP 功能区样式 */
+    #sshProfileName, #sshHostInput, #sshUserInput, #sshKeyInput, #sshKnownHostsInput,
+    #sshRepoInput, #sshBinInput, #sshCmdInput, #sshLocalPath, #sshRemotePath {
+      flex: 1 1 auto; min-width: 110px;
+    }
+    #sshPortInput, #sshConnectTimeout, #sshExecTimeout { width: 78px; }
+    .ssh-output {
+      flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto;
+      background: #0e1014; border: 1px solid #2a2f3a; border-radius: 4px; padding: 6px 8px;
+      font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+      user-select: text;
+    }
+    /* H5：实时解析 / 离线回放与原生波形图（固定定位浮层，不干扰主网格分配） */
+    #replayOverlay { z-index: 120; }
+    #replayPanel {
+      width: min(1140px, 95vw); max-height: 90vh; display: flex; flex-direction: column; gap: 8px;
+      background: #181b21; border: 1px solid #3c4350; border-radius: 6px; padding: 12px; overflow: hidden;
+    }
+    #replayHeaderHex, #replayTrailerHex { width: 110px; }
+    #replayFrameLen { width: 76px; }
+    #replaySearchInput, #replayExportPath { flex: 1 1 auto; min-width: 140px; }
+    #waveformWrap { display: flex; flex-direction: column; gap: 4px; }
+    #waveformCanvas {
+      width: 100%; height: 190px; display: block;
+      background: #0e1014; border: 1px solid #2a2f3a; border-radius: 4px;
+    }
+    .wave-legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .wave-chip {
+      border: 1px solid #3c4350; border-radius: 4px; padding: 2px 7px; font-size: 11.5px;
+      cursor: pointer; background: #14171c; color: #e2e8f0; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .wave-chip.off { opacity: 0.45; }
+    #replayTableWrap {
+      flex: 1 1 auto; min-height: 140px; max-height: 36vh; overflow: auto;
+      border: 1px solid #2a2f3a; border-radius: 4px; background: #0e1014;
+    }
+    .replay-table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .replay-table th, .replay-table td {
+      padding: 4px 6px; border-bottom: 1px solid #1f242d; text-align: left; vertical-align: top;
+    }
+    .replay-table th { background: #161a21; color: #9aa4b2; }
+    .replay-table tr.frame-err { background: #2c1618; color: #ffb4ae; }
+    #projectPath { flex: 1 1 auto; min-width: 120px; }
   </style>
 </head>
 
@@ -280,6 +367,18 @@
           <button id="listSessions">日志列表（含指纹）</button>
         </div>
       </div>
+
+      <div class="block">
+        <div class="block-title">工程配置（.embproj）</div>
+        <div class="row">
+          <input id="projectPath" placeholder="留空 = embhub-data/default.embproj" />
+        </div>
+        <div class="row">
+          <button id="projectLoadBtn">加载工程</button>
+          <button id="projectSaveBtn">保存工程</button>
+        </div>
+        <div class="dim" id="projectStatus">可将串口参数、解析器、仓库与 SSH 配置保存为单个可迁移文件。</div>
+      </div>
     </section>
 
     <!-- 发送区 -->
@@ -315,6 +414,7 @@
         <label><input type="checkbox" id="showTs" /> 时间戳（墙上时钟，毫秒）</label>
         <button id="clear">清空</button>
         <label><input type="checkbox" id="autoscroll" checked /> 自动滚动</label>
+        <button id="openLiveWave" title="使用 core 协议状态机对当前串口接收流实时解析与绘制波形">实时解析 / 波形</button>
         <span class="dim">显示区只保留最近 256 KiB；落盘与计数不受影响</span>
       </div>
     </section>
@@ -322,6 +422,142 @@
     <!-- 事件与错误 -->
     <section data-region="events">
       <div class="dim">失败原因、致命错误、定时发送状态都在这里；内容走区域 API 写入。</div>
+    </section>
+
+    <!-- H3：Git 溯源 —— 仓库状态与关联日志 -->
+    <section data-region="git_status">
+      <div class="row">
+        <label>仓库路径 <input id="gitRepoInput" placeholder="C:\work\my-firmware（填 Git 仓库根目录）" /></label>
+        <button id="gitSyncRepoBtn" title="把串口助手参数区的仓库路径复制过来">用串口路径</button>
+      </div>
+      <div class="row">
+        <label>sessions 目录 <input id="gitSessionsRoot" placeholder="留空 = 程序数据目录下的 sessions" /></label>
+        <button id="gitRefreshBtn" class="primary">刷新状态与日志</button>
+      </div>
+      <div class="git-summary" id="gitRepoSummary">尚未加载仓库状态（填写仓库路径后点「刷新状态与日志」；严格只读，不修改仓库）。</div>
+      <div class="block">
+        <div class="block-title">按固件指纹（commit / bin_hash / dirty）过滤历史会话</div>
+        <div class="row">
+          <input id="gitFilterInput" placeholder="输入 commit 前缀 / bin_hash / 会话 ID / 来源过滤…" />
+          <select id="gitFilterDirty">
+            <option value="all" selected>全部状态</option>
+            <option value="clean">仅干净构建</option>
+            <option value="dirty">仅 dirty 构建</option>
+            <option value="no-fp">仅无指纹</option>
+          </select>
+          <button id="gitFilterClearBtn">清空</button>
+        </div>
+        <div class="dim" id="gitFilterStats">共 0 条会话</div>
+      </div>
+      <div class="git-list" id="gitSessionList"></div>
+    </section>
+
+    <!-- H3：Git 溯源 —— 提交历史 -->
+    <section data-region="git_commits">
+      <div class="row">
+        <label>显示条数
+          <select id="gitLogLimit">
+            <option value="20">20</option>
+            <option value="50" selected>50</option>
+            <option value="100">100</option>
+          </select>
+        </label>
+        <span class="dim" id="gitCommitCount">尚未加载提交记录</span>
+      </div>
+      <div class="git-list" id="gitCommitList"></div>
+    </section>
+
+    <!-- H3：Git 溯源 —— 提交 Diff 查看 -->
+    <section data-region="git_diff">
+      <div class="git-summary" id="gitDiffHeader">在左侧关联会话或右上提交历史中选定一条 commit，即可只读查看对应提交的改动详情。</div>
+      <pre class="git-diff-stat" id="gitDiffStat" hidden></pre>
+      <div id="gitDiffBody"></div>
+    </section>
+
+    <!-- H4：SSH / SFTP —— 连接与配置 -->
+    <section data-region="ssh_conn">
+      <div class="git-summary" id="sshToolchainStatus">尚未探测本机 OpenSSH 工具链…</div>
+      <div class="row">
+        <label>已存配置
+          <select id="sshProfileSelect"></select>
+        </label>
+        <button id="sshProfileNewBtn">新建</button>
+        <button id="sshProfileSaveBtn" class="primary">保存配置</button>
+        <button id="sshProfileDeleteBtn" class="danger">删除</button>
+      </div>
+      <div class="row">
+        <label>名称 <input id="sshProfileName" placeholder="例如 stm32mp1-board" /></label>
+      </div>
+      <div class="row">
+        <label>主机 <input id="sshHostInput" placeholder="192.168.1.50 或 ~/.ssh/config 别名" /></label>
+        <label>端口 <input id="sshPortInput" type="number" min="1" max="65535" value="22" /></label>
+      </div>
+      <div class="row">
+        <label>用户 <input id="sshUserInput" placeholder="root（留空则走 ssh_config）" /></label>
+        <label>连接超时(s) <input id="sshConnectTimeout" type="number" min="1" max="120" value="10" /></label>
+      </div>
+      <div class="row">
+        <label>私钥 <input id="sshKeyInput" placeholder="选填，如 C:\Users\...\.ssh\id_ed25519" /></label>
+      </div>
+      <div class="row">
+        <label>known_hosts <input id="sshKnownHostsInput" placeholder="选填，留空使用系统默认" /></label>
+      </div>
+      <div class="row">
+        <label>主机密钥策略
+          <select id="sshPolicySelect">
+            <option value="accept-new" selected>TOFU (accept-new)</option>
+            <option value="strict">严格校验 (strict)</option>
+          </select>
+        </label>
+        <button id="sshTestConnBtn" class="primary">测试连通性</button>
+      </div>
+      <div class="block">
+        <div class="block-title">SSH 日志固件指纹（选填，用于将远程输出与本地固件绑定）</div>
+        <div class="row">
+          <label>仓库路径 <input id="sshRepoInput" placeholder="本地固件 Git 仓库根目录" /></label>
+          <button id="sshSyncRepoBtn" title="从串口助手参数区同步仓库与 bin 路径">同步串口路径</button>
+        </div>
+        <div class="row">
+          <label>bin 文件 <input id="sshBinInput" placeholder="本地构建产物路径（用于算 bin_hash）" /></label>
+        </div>
+        <div class="dim">安全策略：第一期仅使用 SSH 密钥 / ~/.ssh/config（BatchMode，不存储明文密码）。</div>
+      </div>
+    </section>
+
+    <!-- H4：SSH / SFTP —— 远程命令执行 -->
+    <section data-region="ssh_exec">
+      <div class="row">
+        <button class="tiny" data-ssh-preset="uname -a">uname -a</button>
+        <button class="tiny" data-ssh-preset="dmesg | tail -n 30">dmesg 尾部</button>
+        <button class="tiny" data-ssh-preset="df -h">df -h</button>
+        <button class="tiny" data-ssh-preset="free -m">free -m</button>
+        <button class="tiny" data-ssh-preset="ip addr">ip addr</button>
+        <label><input type="checkbox" id="sshLogToStore" checked /> 输出写入 v2 日志（含指纹）</label>
+      </div>
+      <div class="row">
+        <input id="sshCmdInput" placeholder="输入远端命令（非交互执行），例如 journalctl -n 50 或 ls -la /lib/firmware" />
+        <label>超时(s) <input id="sshExecTimeout" type="number" min="1" max="600" value="30" /></label>
+        <button id="sshExecBtn" class="primary">执行</button>
+        <button id="sshClearOutputBtn">清空</button>
+      </div>
+      <div class="git-summary dim" id="sshExecStatus">尚未执行命令（Enter 可快速执行）。</div>
+      <div class="ssh-output" id="sshOutput"></div>
+    </section>
+
+    <!-- H4：SSH / SFTP —— 文件传输 -->
+    <section data-region="ssh_sftp">
+      <div class="row">
+        <label>本地路径 <input id="sshLocalPath" placeholder="例如 out\fw.bin 或 logs\board.log" /></label>
+      </div>
+      <div class="row">
+        <label>远端路径 <input id="sshRemotePath" placeholder="例如 /tmp/fw.bin 或 /var/log/messages" /></label>
+      </div>
+      <div class="row">
+        <button id="sshUploadBtn" class="primary">上传（本地 → 远端）</button>
+        <button id="sshDownloadBtn">下载（远端 → 本地）</button>
+        <span class="dim" id="sshSftpStatus">基于 OpenSSH scp（SFTP 协议）</span>
+      </div>
+      <div class="git-list" id="sshSftpLog"></div>
     </section>
   </template>
 
@@ -343,6 +579,66 @@
         指纹与磁盘会话头逐字一致（<code>collected</code> / <code>not_collected</code>，字段值为
         <code>{Value|Missing}</code>）：未采集会显示<b>原因</b>，采集不到某字段也显示<b>原文原因</b>。
         本页只读日志，不执行任何 git 写操作。
+      </div>
+    </div>
+  </div>
+
+  <!-- H5：协议解析、离线回放与波形浮层 -->
+  <div id="replayOverlay" class="overlay">
+    <div id="replayPanel">
+      <div class="row">
+        <b id="replayTitle">协议解析 / 波形</b>
+        <span style="flex:1 1 auto"></span>
+        <button id="replayRefreshLiveBtn">刷新流解析</button>
+        <button id="replayClose">关闭</button>
+      </div>
+      <div class="git-summary" id="replayMeta">尚未加载解析结果。</div>
+      <div class="row">
+        <label>解析器
+          <select id="replayParserKind">
+            <option value="line_kv" selected>LineKv（文本 key=value）</option>
+            <option value="delimited_hex">DelimitedHex（十六进制定界）</option>
+            <option value="fixed_length">FixedLength（固定帧长）</option>
+            <option value="raw_hex">RawHex（原始十六进制）</option>
+          </select>
+        </label>
+        <label>帧头HEX <input id="replayHeaderHex" placeholder="如 AA55" /></label>
+        <label>帧尾HEX <input id="replayTrailerHex" placeholder="如 FF" /></label>
+        <label>帧长 <input id="replayFrameLen" placeholder="可选" /></label>
+        <label>校验
+          <select id="replayChecksum">
+            <option value="none" selected>无</option>
+            <option value="sum8">Sum8</option>
+            <option value="xor8">Xor8</option>
+            <option value="crc16_modbus">CRC16-Modbus</option>
+          </select>
+        </label>
+        <button id="replayApplyParser" class="primary">应用解析</button>
+      </div>
+      <div id="waveformWrap">
+        <div id="waveformLegend" class="wave-legend"></div>
+        <canvas id="waveformCanvas" width="960" height="190"></canvas>
+        <div class="dim" id="waveformStats">暂无数值通道可绘制。</div>
+      </div>
+      <div class="row">
+        <input id="replaySearchInput" placeholder="搜索帧序号 / 字段 / 原始文本 / HEX / 错误原因…" />
+        <label><input type="checkbox" id="replayOnlyErrors" /> 仅异常帧</label>
+        <select id="replayExportFmt">
+          <option value="csv" selected>CSV 帧表</option>
+          <option value="txt">TXT 诊断报告</option>
+          <option value="bin">BIN 原始字节</option>
+        </select>
+        <input id="replayExportPath" placeholder="导出路径（留空 = embhub-data/exports/...）" />
+        <button id="replayExportBtn">导出</button>
+        <span class="dim" id="replayExportStatus"></span>
+      </div>
+      <div id="replayTableWrap">
+        <table class="replay-table">
+          <thead>
+            <tr><th>#</th><th>t_mono (us)</th><th>状态</th><th>解析字段 / 详情</th><th>原始文本 / HEX</th></tr>
+          </thead>
+          <tbody id="replayFramesBody"></tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -464,11 +760,12 @@
     function adoptDeclaredContent() {
       const tpl = document.getElementById("region-sources");
       const sources = tpl ? Array.from(tpl.content.querySelectorAll("[data-region]")) : [];
-      // 声明的内容只属于**串口助手**那份视图：显式取它的注册表，
-      // 免得「启动时停在别的功能」导致控件搬错地方（那些控件就是 ui.* 引用与事件绑定的目标）。
-      const serialRegions = views.serial ? views.serial.regions : regions;
+      // 声明的内容按区域 id 分别搬进串口助手 / Git / SSH 视图的容器，避免启动停在别处时搬错位置。
       for (const src of sources) {
-        const region = serialRegions.get(src.dataset.region);
+        const id = src.dataset.region;
+        const region = (views.serial && views.serial.regions.get(id))
+          || (views.git && views.git.regions.get(id))
+          || (views.ssh && views.ssh.regions.get(id));
         if (!region) continue;
         while (src.firstChild) region.body.appendChild(src.firstChild);
       }
@@ -607,7 +904,11 @@
         btn.id = "fnBtn-" + fnId; // 让 harness 的控件命中检查（control-covered）也能盯上它
         btn.textContent = fn.label + (fn.planned ? "（占位）" : "");
         // 点击走**真实事件处理函数**：切换功能区只换渲染，不碰会话。
-        btn.addEventListener("click", () => switchFunction(fnId));
+        btn.addEventListener("click", () => {
+          switchFunction(fnId);
+          if (fnId === "git") maybeLoadGitView();
+          if (fnId === "ssh") maybeLoadSshView();
+        });
         nav.appendChild(btn);
       }
       region.body.appendChild(nav);
@@ -701,6 +1002,32 @@
     const sessionSnapshot = { running: false, session_id: null, rx: 0, tx: 0, drop: 0 };
     let batchesWhileAway = 0; // 视图不在串口助手时收到的批次数（切回去要补画）
     let streamDecoder = new TextDecoder("utf-8", { fatal: false });
+    // ---- H3：Git 溯源状态（全部声明在首次 init 执行前，避免 TDZ）----
+    const GIT_REPO_STORAGE_KEY = "embhub.git.repo.v1";
+    let gitUi = null;
+    let inSelftest = false;
+    let gitLoadedOnce = false;
+    let gitSessionsCache = [];
+    let gitCommitsCache = [];
+    let gitSelectedCommit = null;
+    // ---- H4：SSH / SFTP 状态（全部声明在首次 init 执行前，避免 TDZ）----
+    let sshUi = null;
+    let sshProfiles = [];
+    let sshLoadedOnce = false;
+    let sshBusy = false;
+    // ---- H5：协议解析与波形回放状态（声明在首次 init 前，避免 TDZ）----
+    let replayUi = null;
+    let replayState = {
+      mode: "offline",
+      root: "",
+      sessionId: "",
+      sourceConfig: "",
+      report: null,
+      channels: {},
+      liveTimer: null,
+      liveInFlight: false,
+    };
+    let projectUi = null;
     // ---- 分隔条拖拽 ----
     // 指针事件优先（Chromium 都有），拿不到就退回鼠标事件 —— harness 用同一套事件驱动。
     const DRAG = (typeof PointerEvent !== "undefined")
@@ -1114,9 +1441,10 @@
       const paramsRegion = serialView ? serialView.regions.get("params") : null;
       const togglesEl = ui.regionToggles;
       const ratiosEl = ui.layoutRatios;
-      if (!togglesEl || !ratiosEl || !paramsRegion || activeFunction !== "serial") return;
-      renderRegionControls(togglesEl, REGION_ORDER, "params");
-      renderRegionControls(ratiosEl, REGION_ORDER.filter((id) => REGIONS[id].weight > 0), "params-ratio");
+      if (togglesEl && ratiosEl && paramsRegion && activeFunction === "serial") {
+        renderRegionControls(togglesEl, REGION_ORDER, "params");
+        renderRegionControls(ratiosEl, REGION_ORDER.filter((id) => REGIONS[id].weight > 0), "params-ratio");
+      }
       syncSidebar();
     }
 
@@ -1200,6 +1528,7 @@
       while (retained > MAX_RENDER_BYTES && chunks.length > 1) {
         retained -= chunks.shift().bytes.length;
       }
+      scheduleLiveReplayRefresh();
       if (!isSerialActive()) {
         // 视图不在串口助手：数据已经收下了，只是暂时不画；切回来时会补画（见 activateFunction）。
         batchesWhileAway += 1;
@@ -1265,12 +1594,20 @@
         + (note ? '<div class="missing">⚠ ' + escapeHtml(note) + "</div>" : "");
       if (collected) {
         const commit = fpValue(collected.commit);
+        const repoRoot = fpValue(collected.repo_root);
         if (commit) {
           const btn = document.createElement("button");
           btn.className = "tiny";
           btn.textContent = "复制 commit";
           btn.addEventListener("click", () => copyText(commit, "commit"));
           fpStatusEl.appendChild(btn);
+
+          const diffBtn = document.createElement("button");
+          diffBtn.className = "tiny";
+          diffBtn.style.marginLeft = "6px";
+          diffBtn.textContent = "在 Git 中看 Diff";
+          diffBtn.addEventListener("click", () => openCommitInGitView(commit, repoRoot));
+          fpStatusEl.appendChild(diffBtn);
         }
       }
     }
@@ -1522,6 +1859,8 @@
         item.appendChild(fp);
         const commit = row.fingerprint && row.fingerprint.collected
           ? fpValue(row.fingerprint.collected.commit) : null;
+        const repoRoot = row.fingerprint && row.fingerprint.collected
+          ? fpValue(row.fingerprint.collected.repo_root) : null;
         const actions = document.createElement("div");
         actions.className = "head";
         const copyBtn = document.createElement("button");
@@ -1531,6 +1870,19 @@
         copyBtn.title = commit ? commit : "这条日志没有采集到 commit（原因见上）";
         copyBtn.addEventListener("click", () => copyText(commit, "commit"));
         actions.appendChild(copyBtn);
+        const diffBtn = document.createElement("button");
+        diffBtn.className = "tiny";
+        diffBtn.textContent = "在 Git 中看 Diff";
+        diffBtn.disabled = !commit;
+        diffBtn.title = commit ? ("在 Git 功能区定位提交 " + commit) : "这条日志没有采集到 commit";
+        diffBtn.addEventListener("click", () => openCommitInGitView(commit, repoRoot));
+        actions.appendChild(diffBtn);
+        const replayBtn = document.createElement("button");
+        replayBtn.className = "tiny primary";
+        replayBtn.textContent = "回放 / 波形";
+        replayBtn.title = "离线回放并解析该会话日志与波形";
+        replayBtn.addEventListener("click", () => openSessionReplay(ui.sessionsRoot.value, row.id, row.source_config));
+        actions.appendChild(replayBtn);
         const logBtn = document.createElement("button");
         logBtn.className = "tiny";
         logBtn.textContent = "复制这条日志的路径";
@@ -1580,6 +1932,1467 @@
     }
 
     // =====================================================================
+    // 6.5 H3：Git 只读溯源功能区（状态 / 提交历史 / Diff / 日志关联过滤）
+    // =====================================================================
+    function findInView(view, id) {
+      if (!view || !view.regions) return null;
+      for (const region of view.regions.values()) {
+        const hit = region.body.querySelector("#" + id);
+        if (hit) return hit;
+      }
+      return null;
+    }
+
+    function saveGitRepoInput() {
+      if (!gitUi || !gitUi.repoInput) return;
+      try {
+        localStorage.setItem(GIT_REPO_STORAGE_KEY, gitUi.repoInput.value.trim());
+      } catch (e) { /* 存储失败不影响查询 */ }
+    }
+
+    function renderGitRepoState(st) {
+      if (!gitUi || !gitUi.repoSummary) return;
+      const box = gitUi.repoSummary;
+      box.textContent = "";
+      const headRow = document.createElement("div");
+      headRow.className = "row";
+
+      const badge = document.createElement("span");
+      badge.className = "git-badge " + (st.dirty ? "dirty" : "clean");
+      badge.textContent = st.dirty ? ("dirty (" + st.changed_files.length + " 项改动)") : "clean";
+      headRow.appendChild(badge);
+
+      const branchSpan = document.createElement("span");
+      branchSpan.innerHTML = "分支 <b>" + escapeHtml(st.detached ? "(detached HEAD)" : (st.branch || "未知")) + "</b>";
+      headRow.appendChild(branchSpan);
+
+      const headText = st.head || st.head_note || "未知";
+      const headSpan = document.createElement("span");
+      headSpan.innerHTML = 'HEAD <span class="commit">' + escapeHtml(headText) + "</span>";
+      headRow.appendChild(headSpan);
+
+      if (st.head) {
+        const copyBtn = document.createElement("button");
+        copyBtn.className = "tiny";
+        copyBtn.textContent = "复制 HEAD";
+        copyBtn.addEventListener("click", () => copyText(st.head, "HEAD commit"));
+        headRow.appendChild(copyBtn);
+      }
+      box.appendChild(headRow);
+
+      const rootLine = document.createElement("div");
+      rootLine.className = "dim";
+      rootLine.textContent = "仓库根：" + st.repo_root + "（严格只读，本视图绝不修改工作区）";
+      box.appendChild(rootLine);
+
+      if (st.changed_files && st.changed_files.length > 0) {
+        const list = document.createElement("div");
+        list.className = "git-changes";
+        for (const f of st.changed_files) {
+          const item = document.createElement("div");
+          item.className = "warn";
+          item.textContent = f.status + " " + f.path;
+          list.appendChild(item);
+        }
+        box.appendChild(list);
+      }
+    }
+
+    function sessionCommitCounts() {
+      const map = new Map();
+      for (const row of gitSessionsCache) {
+        const col = row.fingerprint && row.fingerprint.collected;
+        const commit = col ? fpValue(col.commit) : null;
+        if (commit) map.set(commit, (map.get(commit) || 0) + 1);
+      }
+      return map;
+    }
+
+    function renderGitSessions() {
+      if (!gitUi || !gitUi.sessionList) return;
+      const listEl = gitUi.sessionList;
+      listEl.textContent = "";
+      const kw = (gitUi.filterInput ? gitUi.filterInput.value : "").trim().toLowerCase();
+      const dirtyMode = gitUi.filterDirty ? gitUi.filterDirty.value : "all";
+
+      const filtered = gitSessionsCache.filter((row) => {
+        const col = row.fingerprint && row.fingerprint.collected;
+        const commit = col ? (fpValue(col.commit) || "") : "";
+        const binHash = col ? (fpValue(col.bin_hash) || "") : "";
+        const repoRoot = col ? (fpValue(col.repo_root) || "") : "";
+        const dirtyVal = col ? fpValue(col.dirty) : null;
+
+        if (dirtyMode === "clean" && dirtyVal !== false) return false;
+        if (dirtyMode === "dirty" && dirtyVal !== true) return false;
+        if (dirtyMode === "no-fp" && commit) return false;
+
+        if (!kw) return true;
+        const hay = [
+          row.id || "",
+          row.source_config || "",
+          commit,
+          binHash,
+          repoRoot,
+        ].join("\n").toLowerCase();
+        return hay.indexOf(kw) >= 0;
+      });
+
+      if (gitUi.filterStats) {
+        gitUi.filterStats.textContent = "显示 " + filtered.length + " / 共 " + gitSessionsCache.length + " 条会话";
+      }
+
+      if (filtered.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "dim";
+        empty.textContent = gitSessionsCache.length === 0
+          ? "当前 sessions 目录下没有任何会话记录。"
+          : "没有匹配当前过滤条件的会话（可点「清空」查看全部）。";
+        listEl.appendChild(empty);
+        return;
+      }
+
+      for (const row of filtered) {
+        const item = document.createElement("div");
+        item.className = "git-item" + (row.problem ? " broken" : "");
+        const col = row.fingerprint && row.fingerprint.collected;
+        const commit = col ? fpValue(col.commit) : null;
+        const repoRoot = col ? fpValue(col.repo_root) : null;
+        const when = row.start_wall_ms == null ? "起始时间未知" : fmtWall(row.start_wall_ms);
+
+        const head = document.createElement("div");
+        head.className = "head";
+        head.innerHTML = '<span class="commit">' + escapeHtml(row.id) + "</span>"
+          + "<span>" + escapeHtml(when) + "</span>"
+          + "<span>" + escapeHtml(row.source_config || "来源未知") + "</span>"
+          + '<span class="dim">' + row.payload_bytes + " B</span>";
+        item.appendChild(head);
+
+        const fpDiv = document.createElement("div");
+        fpDiv.innerHTML = fingerprintHtml(row.fingerprint);
+        item.appendChild(fpDiv);
+
+        const actions = document.createElement("div");
+        actions.className = "head";
+
+        const diffBtn = document.createElement("button");
+        diffBtn.className = "tiny primary";
+        diffBtn.textContent = "查看 Diff";
+        diffBtn.disabled = !commit;
+        diffBtn.title = commit ? ("查看提交 " + commit + " 的 diff") : "该会话未采集到 commit";
+        diffBtn.addEventListener("click", () => loadGitDiff(commit, repoRoot));
+        actions.appendChild(diffBtn);
+
+        const replayBtn = document.createElement("button");
+        replayBtn.className = "tiny";
+        replayBtn.textContent = "回放 / 波形";
+        replayBtn.title = "用同一解析管线离线回放此会话";
+        replayBtn.addEventListener("click", () => openSessionReplay(gitUi.sessionsRoot.value, row.id, row.source_config));
+        actions.appendChild(replayBtn);
+
+        const filterBtn = document.createElement("button");
+        filterBtn.className = "tiny";
+        filterBtn.textContent = "按此 commit 过滤";
+        filterBtn.disabled = !commit;
+        filterBtn.addEventListener("click", () => {
+          if (gitUi && gitUi.filterInput) {
+            gitUi.filterInput.value = commit;
+            renderGitSessions();
+          }
+        });
+        actions.appendChild(filterBtn);
+
+        const copyCommitBtn = document.createElement("button");
+        copyCommitBtn.className = "tiny";
+        copyCommitBtn.textContent = "复制 commit";
+        copyCommitBtn.disabled = !commit;
+        copyCommitBtn.addEventListener("click", () => copyText(commit, "commit"));
+        actions.appendChild(copyCommitBtn);
+
+        const copyDirBtn = document.createElement("button");
+        copyDirBtn.className = "tiny";
+        copyDirBtn.textContent = "复制日志路径";
+        copyDirBtn.addEventListener("click", () => copyText(row.dir, "日志目录"));
+        actions.appendChild(copyDirBtn);
+
+        item.appendChild(actions);
+        listEl.appendChild(item);
+      }
+    }
+
+    function renderGitCommits() {
+      if (!gitUi || !gitUi.commitList) return;
+      const listEl = gitUi.commitList;
+      listEl.textContent = "";
+      const counts = sessionCommitCounts();
+
+      if (gitUi.commitCount) {
+        gitUi.commitCount.textContent = "共拉取 " + gitCommitsCache.length + " 条提交";
+      }
+      if (gitCommitsCache.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "dim";
+        empty.textContent = "暂无提交记录（可能是空仓库或尚未填写有效仓库路径）。";
+        listEl.appendChild(empty);
+        return;
+      }
+
+      for (const c of gitCommitsCache) {
+        const item = document.createElement("div");
+        item.className = "git-item clickable" + (gitSelectedCommit === c.hash ? " active" : "");
+
+        const top = document.createElement("div");
+        top.className = "head";
+        const hashSpan = document.createElement("span");
+        hashSpan.className = "commit";
+        hashSpan.textContent = c.short_hash;
+        top.appendChild(hashSpan);
+
+        const subjSpan = document.createElement("span");
+        subjSpan.textContent = c.subject || "(无提交说明)";
+        top.appendChild(subjSpan);
+
+        const linked = counts.get(c.hash) || 0;
+        if (linked > 0) {
+          const badge = document.createElement("span");
+          badge.className = "git-badge";
+          badge.textContent = "关联 " + linked + " 条日志";
+          badge.title = "点击按此 commit 过滤左侧日志列表";
+          badge.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (gitUi && gitUi.filterInput) {
+              gitUi.filterInput.value = c.hash;
+              renderGitSessions();
+            }
+          });
+          top.appendChild(badge);
+        }
+        item.appendChild(top);
+
+        const meta = document.createElement("div");
+        meta.className = "dim";
+        meta.textContent = c.author + " · " + c.date_iso + " · " + c.hash;
+        item.appendChild(meta);
+
+        item.addEventListener("click", () => loadGitDiff(c.hash, null));
+        listEl.appendChild(item);
+      }
+    }
+
+    function renderDiffLines(text) {
+      if (!gitUi || !gitUi.diffBody) return;
+      const body = gitUi.diffBody;
+      body.textContent = "";
+      if (!text) {
+        const empty = document.createElement("div");
+        empty.className = "dim";
+        empty.textContent = "(该提交没有文件文本差异，可能是空提交或纯二进制改动)";
+        body.appendChild(empty);
+        return;
+      }
+      const lines = text.split("\n");
+      const frag = document.createDocumentFragment();
+      for (const line of lines) {
+        const div = document.createElement("div");
+        div.className = "diff-line";
+        if (line.startsWith("+") && !line.startsWith("+++")) div.classList.add("diff-add");
+        else if (line.startsWith("-") && !line.startsWith("---")) div.classList.add("diff-del");
+        else if (line.startsWith("@@")) div.classList.add("diff-hunk");
+        else if (line.startsWith("diff --git") || line.startsWith("index ") || line.startsWith("---") || line.startsWith("+++")) div.classList.add("diff-meta");
+        div.textContent = line;
+        frag.appendChild(div);
+      }
+      body.appendChild(frag);
+    }
+
+    async function loadGitDiff(rev, fallbackRepoRoot) {
+      if (!gitUi || !TAURI || inSelftest) return;
+      if (fallbackRepoRoot && !gitUi.repoInput.value.trim()) {
+        gitUi.repoInput.value = fallbackRepoRoot;
+        saveGitRepoInput();
+      }
+      const repo = gitUi.repoInput.value.trim();
+      if (!repo) {
+        gitUi.diffHeader.className = "git-summary warn";
+        gitUi.diffHeader.textContent = "无法加载 diff：请先填写仓库路径（当前会话未记录可用的仓库根路径）。";
+        return;
+      }
+      gitUi.diffHeader.className = "git-summary dim";
+      gitUi.diffHeader.textContent = "正在加载提交 " + rev + " 的 diff…";
+      gitUi.diffStat.hidden = true;
+      gitUi.diffBody.textContent = "";
+
+      try {
+        const d = await invoke("git_commit_diff", { repo: repo, rev: rev });
+        gitSelectedCommit = d.hash;
+        renderGitCommits();
+
+        gitUi.diffHeader.className = "git-summary";
+        gitUi.diffHeader.innerHTML = '<div><b>' + escapeHtml(d.subject) + "</b></div>"
+          + '<div>commit <span class="commit">' + escapeHtml(d.hash) + "</span> · "
+          + escapeHtml(d.author) + " · " + escapeHtml(d.date_iso) + "</div>"
+          + (d.body ? '<div class="dim">' + escapeHtml(d.body) + "</div>" : "")
+          + (d.truncated ? '<div class="warn">⚠ diff 总计 ' + d.total_diff_bytes + " 字节，已按显示上限截断。</div>" : "");
+        const copyBtn = document.createElement("button");
+        copyBtn.className = "tiny";
+        copyBtn.textContent = "复制 commit";
+        copyBtn.addEventListener("click", () => copyText(d.hash, "commit"));
+        gitUi.diffHeader.appendChild(copyBtn);
+
+        if (d.stat) {
+          gitUi.diffStat.hidden = false;
+          gitUi.diffStat.textContent = d.stat;
+        } else {
+          gitUi.diffStat.hidden = true;
+        }
+        renderDiffLines(d.diff);
+      } catch (e) {
+        gitUi.diffHeader.className = "git-summary err";
+        gitUi.diffHeader.textContent = "读取 diff 失败：" + e;
+      }
+    }
+
+    async function loadGitAll() {
+      if (!gitUi || !TAURI || inSelftest) return;
+      saveGitRepoInput();
+      const repo = gitUi.repoInput.value.trim();
+      const sessionsRoot = gitUi.sessionsRoot.value;
+      const limit = Number(gitUi.logLimit.value) || 50;
+
+      gitLoadedOnce = true;
+      if (!repo) {
+        gitUi.repoSummary.className = "git-summary warn";
+        gitUi.repoSummary.textContent = "尚未填写仓库路径：可点击「用串口路径」或直接输入 Git 仓库根目录（历史会话仍已读取）。";
+        gitCommitsCache = [];
+        renderGitCommits();
+        try {
+          const dto = await invoke("list_sessions", { root: sessionsRoot });
+          gitSessionsCache = dto.sessions || [];
+          renderGitSessions();
+        } catch (e) {
+          gitUi.sessionList.textContent = "读取会话列表失败：" + e;
+        }
+        return;
+      }
+
+      gitUi.repoSummary.className = "git-summary dim";
+      gitUi.repoSummary.textContent = "正在读取仓库状态、提交历史与会话列表…";
+
+      const [stRes, logRes, sessRes] = await Promise.allSettled([
+        invoke("git_repo_state", { repo: repo }),
+        invoke("git_commit_log", { repo: repo, limit: limit }),
+        invoke("list_sessions", { root: sessionsRoot }),
+      ]);
+
+      if (sessRes.status === "fulfilled") {
+        gitSessionsCache = sessRes.value.sessions || [];
+      } else {
+        gitSessionsCache = [];
+      }
+
+      if (stRes.status === "fulfilled") {
+        gitUi.repoSummary.className = "git-summary";
+        renderGitRepoState(stRes.value);
+      } else {
+        gitUi.repoSummary.className = "git-summary err";
+        gitUi.repoSummary.textContent = "读取仓库状态失败：" + stRes.reason;
+      }
+
+      if (logRes.status === "fulfilled") {
+        gitCommitsCache = logRes.value || [];
+        renderGitCommits();
+      } else {
+        gitCommitsCache = [];
+        gitUi.commitCount.textContent = "加载失败";
+        gitUi.commitList.textContent = "";
+        const errDiv = document.createElement("div");
+        errDiv.className = "err";
+        errDiv.textContent = "读取提交历史失败：" + logRes.reason;
+        gitUi.commitList.appendChild(errDiv);
+      }
+
+      if (sessRes.status === "fulfilled") {
+        renderGitSessions();
+      } else {
+        gitUi.sessionList.textContent = "";
+        const errDiv = document.createElement("div");
+        errDiv.className = "err";
+        errDiv.textContent = "读取会话列表失败：" + sessRes.reason;
+        gitUi.sessionList.appendChild(errDiv);
+      }
+    }
+
+    function maybeLoadGitView() {
+      if (!TAURI || inSelftest || !gitUi) return;
+      if (!gitUi.repoInput.value.trim() && ui && ui.repoPath && ui.repoPath.value.trim()) {
+        gitUi.repoInput.value = ui.repoPath.value.trim();
+      }
+      if (!gitLoadedOnce) {
+        loadGitAll();
+      }
+    }
+
+    async function openCommitInGitView(commit, repoRoot) {
+      if (!commit) return;
+      if (ui && ui.sessionsOverlay && ui.sessionsOverlay.classList.contains("open")) {
+        showOverlay(false);
+      }
+      if (gitUi && gitUi.repoInput) {
+        if (repoRoot && !gitUi.repoInput.value.trim()) {
+          gitUi.repoInput.value = repoRoot;
+        } else if (!gitUi.repoInput.value.trim() && ui && ui.repoPath && ui.repoPath.value.trim()) {
+          gitUi.repoInput.value = ui.repoPath.value.trim();
+        }
+        saveGitRepoInput();
+      }
+      switchFunction("git");
+      await loadGitAll();
+      await loadGitDiff(commit, repoRoot);
+    }
+
+    function bindGitControls() {
+      const gitView = views.git;
+      if (!gitView) return;
+      gitUi = {
+        repoInput: findInView(gitView, "gitRepoInput"),
+        sessionsRoot: findInView(gitView, "gitSessionsRoot"),
+        refreshBtn: findInView(gitView, "gitRefreshBtn"),
+        syncRepoBtn: findInView(gitView, "gitSyncRepoBtn"),
+        repoSummary: findInView(gitView, "gitRepoSummary"),
+        filterInput: findInView(gitView, "gitFilterInput"),
+        filterDirty: findInView(gitView, "gitFilterDirty"),
+        filterClearBtn: findInView(gitView, "gitFilterClearBtn"),
+        filterStats: findInView(gitView, "gitFilterStats"),
+        sessionList: findInView(gitView, "gitSessionList"),
+        logLimit: findInView(gitView, "gitLogLimit"),
+        commitCount: findInView(gitView, "gitCommitCount"),
+        commitList: findInView(gitView, "gitCommitList"),
+        diffHeader: findInView(gitView, "gitDiffHeader"),
+        diffStat: findInView(gitView, "gitDiffStat"),
+        diffBody: findInView(gitView, "gitDiffBody"),
+      };
+      try {
+        const savedRepo = localStorage.getItem(GIT_REPO_STORAGE_KEY);
+        if (savedRepo && gitUi.repoInput && !gitUi.repoInput.value) {
+          gitUi.repoInput.value = savedRepo;
+        }
+      } catch (e) { /* ignore storage read errors */ }
+
+      if (gitUi.refreshBtn) gitUi.refreshBtn.addEventListener("click", loadGitAll);
+      if (gitUi.syncRepoBtn) {
+        gitUi.syncRepoBtn.addEventListener("click", () => {
+          const serialRepo = ui && ui.repoPath ? ui.repoPath.value.trim() : "";
+          if (gitUi && gitUi.repoInput) {
+            gitUi.repoInput.value = serialRepo;
+            loadGitAll();
+          }
+        });
+      }
+      if (gitUi.repoInput) {
+        gitUi.repoInput.addEventListener("change", saveGitRepoInput);
+        gitUi.repoInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") { e.preventDefault(); loadGitAll(); }
+        });
+      }
+      if (gitUi.logLimit) gitUi.logLimit.addEventListener("change", loadGitAll);
+      if (gitUi.filterInput) gitUi.filterInput.addEventListener("input", renderGitSessions);
+      if (gitUi.filterDirty) gitUi.filterDirty.addEventListener("change", renderGitSessions);
+      if (gitUi.filterClearBtn) {
+        gitUi.filterClearBtn.addEventListener("click", () => {
+          if (gitUi.filterInput) gitUi.filterInput.value = "";
+          if (gitUi.filterDirty) gitUi.filterDirty.value = "all";
+          renderGitSessions();
+        });
+      }
+    }
+
+    // =====================================================================
+    // 6.6 H4：SSH / SFTP 远程操作功能区（系统 OpenSSH + 便携配置 + v2 日志）
+    // =====================================================================
+    function readSshFormProfile() {
+      const port = Number(sshUi.portInput.value);
+      const timeoutSecs = Number(sshUi.connectTimeout.value);
+      return {
+        name: sshUi.profileName.value.trim(),
+        host: sshUi.hostInput.value.trim(),
+        port: Number.isInteger(port) && port > 0 ? port : 22,
+        user: sshUi.userInput.value.trim(),
+        identity_file: sshUi.keyInput.value.trim() || null,
+        known_hosts_file: sshUi.knownHostsInput.value.trim() || null,
+        host_key_policy: sshUi.policySelect.value === "strict" ? "strict" : "accept-new",
+        connect_timeout_secs: Number.isInteger(timeoutSecs) && timeoutSecs > 0 ? timeoutSecs : 10,
+        repo_path: sshUi.repoInput.value.trim() || null,
+        bin_path: sshUi.binInput.value.trim() || null,
+      };
+    }
+
+    function fillSshFormProfile(p) {
+      if (!sshUi || !p) return;
+      sshUi.profileName.value = p.name || "";
+      sshUi.hostInput.value = p.host || "";
+      sshUi.portInput.value = String(p.port || 22);
+      sshUi.userInput.value = p.user || "";
+      sshUi.keyInput.value = p.identity_file || "";
+      sshUi.knownHostsInput.value = p.known_hosts_file || "";
+      sshUi.policySelect.value = p.host_key_policy === "strict" ? "strict" : "accept-new";
+      sshUi.connectTimeout.value = String(p.connect_timeout_secs || 10);
+      sshUi.repoInput.value = p.repo_path || "";
+      sshUi.binInput.value = p.bin_path || "";
+    }
+
+    function renderSshProfiles(selectedIdx) {
+      if (!sshUi || !sshUi.profileSelect) return;
+      const sel = sshUi.profileSelect;
+      sel.textContent = "";
+      const emptyOpt = document.createElement("option");
+      emptyOpt.value = "";
+      emptyOpt.textContent = sshProfiles.length ? "（选择已保存的主机配置…）" : "（暂无已存配置）";
+      sel.appendChild(emptyOpt);
+      sshProfiles.forEach((p, idx) => {
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        const label = (p.name ? p.name + " — " : "") + (p.user ? p.user + "@" : "") + p.host + ":" + p.port;
+        opt.textContent = label;
+        sel.appendChild(opt);
+      });
+      if (selectedIdx != null && selectedIdx >= 0 && selectedIdx < sshProfiles.length) {
+        sel.value = String(selectedIdx);
+      }
+    }
+
+    async function loadSshToolchainAndProfiles() {
+      if (!sshUi || !TAURI || inSelftest) return;
+      sshLoadedOnce = true;
+      try {
+        const st = await invoke("ssh_probe_toolchain");
+        sshUi.toolchainStatus.className = st.ssh_available ? "git-summary ok" : "git-summary err";
+        sshUi.toolchainStatus.textContent = st.ssh_available
+          ? ("✓ 本机 OpenSSH 就绪：" + (st.ssh_version || "ssh") + (st.scp_available ? " · scp/SFTP 可用" : " · scp 不可用"))
+          : ("✗ 未检测到可用 OpenSSH：" + (st.note || "请检查系统 PATH 中的 ssh"));
+      } catch (e) {
+        sshUi.toolchainStatus.className = "git-summary err";
+        sshUi.toolchainStatus.textContent = "探测 OpenSSH 失败：" + e;
+      }
+
+      try {
+        sshProfiles = await invoke("ssh_list_profiles");
+        renderSshProfiles(sshProfiles.length > 0 ? 0 : null);
+        if (sshProfiles.length > 0 && !sshUi.hostInput.value.trim()) {
+          fillSshFormProfile(sshProfiles[0]);
+        }
+      } catch (e) {
+        sshUi.execStatus.className = "git-summary err";
+        sshUi.execStatus.textContent = "读取 SSH 配置失败：" + e;
+      }
+    }
+
+    async function saveCurrentSshProfile() {
+      if (!sshUi || !TAURI) return;
+      const p = readSshFormProfile();
+      if (!p.host) {
+        sshUi.execStatus.className = "git-summary err";
+        sshUi.execStatus.textContent = "保存失败：请先填写主机地址（host）";
+        return;
+      }
+      if (!p.name) p.name = (p.user ? p.user + "@" : "") + p.host;
+      const idx = sshProfiles.findIndex((x) => x.name === p.name && p.name);
+      const next = sshProfiles.slice();
+      let targetIdx = idx;
+      if (idx >= 0) {
+        next[idx] = p;
+      } else {
+        next.push(p);
+        targetIdx = next.length - 1;
+      }
+      try {
+        await invoke("ssh_save_profiles", { profiles: next });
+        sshProfiles = next;
+        renderSshProfiles(targetIdx);
+        fillSshFormProfile(p);
+        sshUi.execStatus.className = "git-summary ok";
+        sshUi.execStatus.textContent = "✓ 已保存配置「" + p.name + "」（仅保存主机与密钥路径，不存密码）";
+      } catch (e) {
+        sshUi.execStatus.className = "git-summary err";
+        sshUi.execStatus.textContent = "保存配置失败：" + e;
+      }
+    }
+
+    async function deleteSelectedSshProfile() {
+      if (!sshUi || !TAURI) return;
+      const raw = sshUi.profileSelect.value;
+      if (raw === "") return;
+      const idx = Number(raw);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= sshProfiles.length) return;
+      const removed = sshProfiles[idx];
+      const next = sshProfiles.filter((_, i) => i !== idx);
+      try {
+        await invoke("ssh_save_profiles", { profiles: next });
+        sshProfiles = next;
+        renderSshProfiles(null);
+        sshUi.execStatus.className = "git-summary dim";
+        sshUi.execStatus.textContent = "已删除配置「" + (removed.name || removed.host) + "」";
+      } catch (e) {
+        sshUi.execStatus.className = "git-summary err";
+        sshUi.execStatus.textContent = "删除配置失败：" + e;
+      }
+    }
+
+    async function runSshCommand(cmdOverride) {
+      if (!sshUi || !TAURI || inSelftest || sshBusy) return;
+      if (cmdOverride != null) sshUi.cmdInput.value = cmdOverride;
+      const cmd = sshUi.cmdInput.value.trim();
+      const profile = readSshFormProfile();
+      if (!profile.host) {
+        sshUi.execStatus.className = "git-summary err";
+        sshUi.execStatus.textContent = "请先填写 SSH 主机地址（host）";
+        return;
+      }
+      if (!cmd) {
+        sshUi.execStatus.className = "git-summary err";
+        sshUi.execStatus.textContent = "请输入要执行的远端命令";
+        return;
+      }
+      const timeoutSecs = Number(sshUi.execTimeout.value);
+      const timeoutMs = Number.isFinite(timeoutSecs) && timeoutSecs > 0 ? Math.round(timeoutSecs * 1000) : 30000;
+      const logToStore = !!sshUi.logToStore.checked;
+
+      sshBusy = true;
+      sshUi.execBtn.disabled = true;
+      sshUi.testConnBtn.disabled = true;
+      sshUi.execStatus.className = "git-summary dim";
+      sshUi.execStatus.textContent = "正在执行 `" + cmd + "` @ " + profile.host + "…";
+      try {
+        const res = await invoke("ssh_exec", {
+          profile: profile,
+          command: cmd,
+          timeoutMs: timeoutMs,
+          logToStore: logToStore,
+        });
+        const okExit = res.exit_code === 0;
+        sshUi.execStatus.className = okExit ? "git-summary ok" : "git-summary warn";
+        sshUi.execStatus.textContent = "target=" + res.target
+          + " · exit_code=" + (res.exit_code == null ? "none" : res.exit_code)
+          + " · 耗时 " + res.duration_ms + " ms"
+          + (res.truncated ? " · ⚠ 输出超上限已截断" : "")
+          + (res.logged_session_id ? (" · 已落盘 " + res.logged_session_id) : "")
+          + (res.log_note ? (" · ⚠ " + res.log_note) : "");
+
+        if (res.logged_session_id) {
+          const jumpBtn = document.createElement("button");
+          jumpBtn.className = "tiny";
+          jumpBtn.style.marginLeft = "8px";
+          jumpBtn.textContent = "在 Git 中看日志";
+          jumpBtn.addEventListener("click", () => {
+            switchFunction("git");
+            if (gitUi && gitUi.filterInput) gitUi.filterInput.value = res.logged_session_id;
+            if (gitUi && profile.repo_path && !gitUi.repoInput.value.trim()) {
+              gitUi.repoInput.value = profile.repo_path;
+            }
+            loadGitAll();
+          });
+          sshUi.execStatus.appendChild(jumpBtn);
+        }
+
+        const header = "$ " + res.command + "  (" + res.target + ")\n";
+        const body = (res.stdout || "") + (res.stderr ? ("\n[stderr]\n" + res.stderr) : "");
+        sshUi.output.textContent = header + (body || "(无标准输出)");
+      } catch (e) {
+        sshUi.execStatus.className = "git-summary err";
+        sshUi.execStatus.textContent = "执行失败：" + e;
+      } finally {
+        sshBusy = false;
+        sshUi.execBtn.disabled = false;
+        sshUi.testConnBtn.disabled = false;
+      }
+    }
+
+    async function runSshTransfer(direction) {
+      if (!sshUi || !TAURI || inSelftest || sshBusy) return;
+      const profile = readSshFormProfile();
+      const localPath = sshUi.localPath.value.trim();
+      const remotePath = sshUi.remotePath.value.trim();
+      if (!profile.host) {
+        sshUi.sftpStatus.className = "err";
+        sshUi.sftpStatus.textContent = "请先填写 SSH 主机地址（host）";
+        return;
+      }
+      if (!localPath || !remotePath) {
+        sshUi.sftpStatus.className = "err";
+        sshUi.sftpStatus.textContent = "请同时填写本地路径与远端路径";
+        return;
+      }
+      sshBusy = true;
+      sshUi.uploadBtn.disabled = true;
+      sshUi.downloadBtn.disabled = true;
+      sshUi.sftpStatus.className = "dim";
+      sshUi.sftpStatus.textContent = (direction === "upload" ? "正在上传 " : "正在下载 ") + localPath + " ↔ " + remotePath + "…";
+      try {
+        const r = await invoke("ssh_sftp_transfer", {
+          profile: profile,
+          direction: direction,
+          localPath: localPath,
+          remotePath: remotePath,
+          timeoutMs: 120000,
+        });
+        sshUi.sftpStatus.className = "ok";
+        sshUi.sftpStatus.textContent = r.detail;
+        const entry = document.createElement("div");
+        entry.className = "git-item";
+        entry.textContent = "[" + new Date().toLocaleTimeString("zh-CN", { hour12: false }) + "] "
+          + r.direction.toUpperCase() + " " + r.local_path + " ↔ " + r.target + ":" + r.remote_path + "（" + r.detail + "）";
+        sshUi.sftpLog.insertBefore(entry, sshUi.sftpLog.firstChild);
+      } catch (e) {
+        sshUi.sftpStatus.className = "err";
+        sshUi.sftpStatus.textContent = "传输失败：" + e;
+      } finally {
+        sshBusy = false;
+        sshUi.uploadBtn.disabled = false;
+        sshUi.downloadBtn.disabled = false;
+      }
+    }
+
+    function maybeLoadSshView() {
+      if (!TAURI || inSelftest || !sshUi) return;
+      if (!sshUi.repoInput.value.trim() && ui && ui.repoPath && ui.repoPath.value.trim()) {
+        sshUi.repoInput.value = ui.repoPath.value.trim();
+      }
+      if (!sshUi.binInput.value.trim() && ui && ui.binPath && ui.binPath.value.trim()) {
+        sshUi.binInput.value = ui.binPath.value.trim();
+      }
+      if (!sshLoadedOnce) {
+        loadSshToolchainAndProfiles();
+      }
+    }
+
+    function bindSshControls() {
+      const sshView = views.ssh;
+      if (!sshView) return;
+      sshUi = {
+        toolchainStatus: findInView(sshView, "sshToolchainStatus"),
+        profileSelect: findInView(sshView, "sshProfileSelect"),
+        profileNewBtn: findInView(sshView, "sshProfileNewBtn"),
+        profileSaveBtn: findInView(sshView, "sshProfileSaveBtn"),
+        profileDeleteBtn: findInView(sshView, "sshProfileDeleteBtn"),
+        profileName: findInView(sshView, "sshProfileName"),
+        hostInput: findInView(sshView, "sshHostInput"),
+        portInput: findInView(sshView, "sshPortInput"),
+        userInput: findInView(sshView, "sshUserInput"),
+        keyInput: findInView(sshView, "sshKeyInput"),
+        knownHostsInput: findInView(sshView, "sshKnownHostsInput"),
+        policySelect: findInView(sshView, "sshPolicySelect"),
+        connectTimeout: findInView(sshView, "sshConnectTimeout"),
+        repoInput: findInView(sshView, "sshRepoInput"),
+        binInput: findInView(sshView, "sshBinInput"),
+        syncRepoBtn: findInView(sshView, "sshSyncRepoBtn"),
+        testConnBtn: findInView(sshView, "sshTestConnBtn"),
+        logToStore: findInView(sshView, "sshLogToStore"),
+        cmdInput: findInView(sshView, "sshCmdInput"),
+        execTimeout: findInView(sshView, "sshExecTimeout"),
+        execBtn: findInView(sshView, "sshExecBtn"),
+        clearOutputBtn: findInView(sshView, "sshClearOutputBtn"),
+        execStatus: findInView(sshView, "sshExecStatus"),
+        output: findInView(sshView, "sshOutput"),
+        localPath: findInView(sshView, "sshLocalPath"),
+        remotePath: findInView(sshView, "sshRemotePath"),
+        uploadBtn: findInView(sshView, "sshUploadBtn"),
+        downloadBtn: findInView(sshView, "sshDownloadBtn"),
+        sftpStatus: findInView(sshView, "sshSftpStatus"),
+        sftpLog: findInView(sshView, "sshSftpLog"),
+      };
+
+      if (sshUi.profileSelect) {
+        sshUi.profileSelect.addEventListener("change", () => {
+          const idx = Number(sshUi.profileSelect.value);
+          if (Number.isInteger(idx) && sshProfiles[idx]) fillSshFormProfile(sshProfiles[idx]);
+        });
+      }
+      if (sshUi.profileNewBtn) {
+        sshUi.profileNewBtn.addEventListener("click", () => {
+          if (sshUi.profileSelect) sshUi.profileSelect.value = "";
+          fillSshFormProfile({ port: 22, connect_timeout_secs: 10, host_key_policy: "accept-new" });
+        });
+      }
+      if (sshUi.profileSaveBtn) sshUi.profileSaveBtn.addEventListener("click", saveCurrentSshProfile);
+      if (sshUi.profileDeleteBtn) sshUi.profileDeleteBtn.addEventListener("click", deleteSelectedSshProfile);
+      if (sshUi.syncRepoBtn) {
+        sshUi.syncRepoBtn.addEventListener("click", () => {
+          if (ui && ui.repoPath) sshUi.repoInput.value = ui.repoPath.value.trim();
+          if (ui && ui.binPath) sshUi.binInput.value = ui.binPath.value.trim();
+        });
+      }
+      if (sshUi.testConnBtn) sshUi.testConnBtn.addEventListener("click", () => runSshCommand("uname -a"));
+      if (sshUi.execBtn) sshUi.execBtn.addEventListener("click", () => runSshCommand(null));
+      if (sshUi.cmdInput) {
+        sshUi.cmdInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") { e.preventDefault(); runSshCommand(null); }
+        });
+      }
+      if (sshUi.clearOutputBtn) {
+        sshUi.clearOutputBtn.addEventListener("click", () => {
+          if (sshUi && sshUi.output) sshUi.output.textContent = "";
+        });
+      }
+      if (sshUi.uploadBtn) sshUi.uploadBtn.addEventListener("click", () => runSshTransfer("upload"));
+      if (sshUi.downloadBtn) sshUi.downloadBtn.addEventListener("click", () => runSshTransfer("download"));
+
+      const execRegion = sshView.regions.get("ssh_exec");
+      if (execRegion) {
+        for (const btn of Array.prototype.slice.call(execRegion.body.querySelectorAll("button[data-ssh-preset]"))) {
+          btn.addEventListener("click", () => runSshCommand(btn.dataset.sshPreset));
+        }
+      }
+    }
+
+    // =====================================================================
+    // 6.7 H5：协议解析、离线回放与原生 <canvas> 波形图（无第三方绘图依赖）
+    // =====================================================================
+    const WAVE_COLORS = ["#60a5fa", "#34d399", "#fbbf24", "#f87171", "#a78bfa", "#22d3ee", "#fb923c", "#f472b6"];
+
+    function syncReplayParserInputs() {
+      if (!replayUi) return;
+      const kind = replayUi.parserKind.value;
+      const isDelim = kind === "delimited_hex";
+      const isFixed = kind === "fixed_length";
+      const isRaw = kind === "raw_hex";
+      replayUi.headerHex.disabled = !isDelim;
+      replayUi.trailerHex.disabled = !isDelim;
+      replayUi.frameLen.disabled = kind === "line_kv";
+      replayUi.checksum.disabled = !(isDelim || isFixed);
+      if (isRaw && !replayUi.frameLen.value.trim()) replayUi.frameLen.placeholder = "默认32B";
+      else replayUi.frameLen.placeholder = isFixed ? "必填字节" : "可选";
+    }
+
+    function readReplayParserArgs() {
+      syncReplayParserInputs();
+      const lenRaw = replayUi.frameLen.value.trim();
+      let frameLen = null;
+      if (lenRaw) {
+        const parsed = parseInt(lenRaw, 10);
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+          throw new Error("帧长必须是正整数");
+        }
+        frameLen = parsed;
+      }
+      return {
+        parser: replayUi.parserKind.value,
+        headerHex: replayUi.headerHex.value.trim() || null,
+        trailerHex: replayUi.trailerHex.value.trim() || null,
+        frameLen: frameLen,
+        checksum: replayUi.checksum.value,
+      };
+    }
+
+    function applyReplayReport(report, isLive) {
+      replayState.report = report;
+      const summary = report.summary;
+      if (isLive) {
+        replayUi.meta.innerHTML = "<b>实时解析</b> · 解析器: " + escapeHtml(summary.parser)
+          + " · 字节 " + summary.total_bytes
+          + " · 帧 " + summary.total_frames + "（正常 " + summary.ok_frames + " / <span class=\""
+          + (summary.error_frames > 0 ? "err" : "dim") + "\">异常 " + summary.error_frames + "</span>）"
+          + " · 跨度 " + summary.duration_ms + " ms";
+      } else {
+        const hdr = report.header;
+        const when = fmtWall(hdr.start_wall_ms);
+        replayUi.meta.innerHTML = "<b>会话 " + escapeHtml(report.session_id) + "</b>"
+          + " · 录制: " + escapeHtml(when)
+          + " · 来源: " + escapeHtml(hdr.source_config)
+          + " · 解析器: " + escapeHtml(summary.parser)
+          + " · 帧 " + summary.total_frames + "（正常 " + summary.ok_frames + " / <span class=\""
+          + (summary.error_frames > 0 ? "err" : "dim") + "\">异常 " + summary.error_frames + "</span>）"
+          + " · 跨度 " + summary.duration_ms + " ms"
+          + (report.truncated ? " · <span class=\"warn\">列表截断显示前 " + report.frames.length + " 帧</span>" : "")
+          + "<div><b>固件指纹</b>：" + fingerprintHtml(hdr.fingerprint) + "</div>";
+      }
+      drawWaveform();
+      renderReplayFrames();
+    }
+
+    async function runLiveParseNow() {
+      if (!replayUi || replayState.liveInFlight) return;
+      replayState.liveInFlight = true;
+      try {
+        const args = readReplayParserArgs();
+        const dto = await invoke("parse_hex_stream", {
+          chunks: chunks.map((c) => ({ t_mono: c.t_mono, hex: hexOf(c.bytes) })),
+          parser: args.parser,
+          headerHex: args.headerHex,
+          trailerHex: args.trailerHex,
+          frameLen: args.frameLen,
+          checksum: args.checksum,
+        });
+        applyReplayReport({ summary: dto.summary, frames: dto.frames }, true);
+      } catch (e) {
+        replayUi.meta.textContent = "实时解析失败：" + e;
+      } finally {
+        replayState.liveInFlight = false;
+      }
+    }
+
+    async function runOfflineReplay() {
+      if (!replayUi || !replayState.sessionId) return;
+      replayUi.meta.textContent = "正在回放与解析会话 " + replayState.sessionId + "…";
+      replayUi.exportStatus.textContent = "";
+      try {
+        const args = readReplayParserArgs();
+        const report = await invoke("replay_session", {
+          root: replayState.root ? replayState.root : null,
+          sessionId: replayState.sessionId,
+          parser: args.parser,
+          headerHex: args.headerHex,
+          trailerHex: args.trailerHex,
+          frameLen: args.frameLen,
+          checksum: args.checksum,
+          limit: 5000,
+        });
+        applyReplayReport(report, false);
+      } catch (e) {
+        replayUi.meta.textContent = "回放解析失败：" + e;
+      }
+    }
+
+    function scheduleLiveReplayRefresh() {
+      if (!replayUi || !replayUi.overlay.classList.contains("open") || replayState.mode !== "live") return;
+      if (replayState.liveTimer) return;
+      replayState.liveTimer = setTimeout(() => {
+        replayState.liveTimer = null;
+        if (replayUi && replayUi.overlay.classList.contains("open") && replayState.mode === "live") {
+          runLiveParseNow();
+        }
+      }, 250);
+    }
+
+    function openLiveWaveView() {
+      if (!replayUi) return;
+      replayState.mode = "live";
+      replayState.sessionId = sessionSnapshot.session_id || "";
+      replayState.channels = {};
+      replayUi.title.textContent = "实时协议解析 / 波形图";
+      replayUi.refreshLiveBtn.disabled = false;
+      replayUi.exportStatus.textContent = "";
+      replayUi.overlay.classList.add("open");
+      syncReplayParserInputs();
+      runLiveParseNow();
+    }
+
+    function openSessionReplay(root, sessionId, sourceConfig) {
+      if (!replayUi) return;
+      replayState.mode = "offline";
+      replayState.root = (root || "").trim();
+      replayState.sessionId = sessionId;
+      replayState.sourceConfig = sourceConfig || "";
+      replayState.channels = {};
+      replayUi.title.textContent = "离线会话回放 — " + sessionId;
+      replayUi.refreshLiveBtn.disabled = true;
+      replayUi.exportStatus.textContent = "";
+      replayUi.overlay.classList.add("open");
+      syncReplayParserInputs();
+      runOfflineReplay();
+    }
+
+    function closeReplayOverlay() {
+      if (replayState.liveTimer) {
+        clearTimeout(replayState.liveTimer);
+        replayState.liveTimer = null;
+      }
+      if (replayUi && replayUi.overlay) {
+        replayUi.overlay.classList.remove("open");
+      }
+    }
+
+    function drawWaveform() {
+      if (!replayUi) return;
+      const canvas = replayUi.canvas;
+      const ctx = canvas.getContext("2d");
+      const cssW = Math.max(320, Math.floor(canvas.clientWidth || 960));
+      const cssH = 190;
+      if (canvas.width !== cssW || canvas.height !== cssH) {
+        canvas.width = cssW;
+        canvas.height = cssH;
+      }
+      ctx.fillStyle = "#0e1014";
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      const frames = (replayState.report && replayState.report.frames) || [];
+      const seriesMap = new Map();
+      const errIndices = [];
+      for (let i = 0; i < frames.length; i += 1) {
+        const f = frames[i];
+        if (!f.ok) errIndices.push(i);
+        for (const fld of f.fields || []) {
+          if (fld.value && fld.value.type === "num" && Number.isFinite(fld.value.value)) {
+            let pts = seriesMap.get(fld.name);
+            if (!pts) {
+              pts = [];
+              seriesMap.set(fld.name, pts);
+            }
+            pts.push({ idx: i, val: fld.value.value });
+          }
+        }
+      }
+
+      const names = Array.from(seriesMap.keys());
+      replayUi.legend.textContent = "";
+      if (names.length === 0) {
+        replayUi.waveStats.textContent = "当前帧结果中没有数值字段（切换 LineKv 或十六进制解析后可提取通道）。";
+        return;
+      }
+
+      names.forEach((name, idx) => {
+        if (typeof replayState.channels[name] !== "boolean") {
+          replayState.channels[name] = idx < 6;
+        }
+        const color = WAVE_COLORS[idx % WAVE_COLORS.length];
+        const chip = document.createElement("button");
+        chip.className = "wave-chip" + (replayState.channels[name] ? "" : " off");
+        chip.innerHTML = '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + color + '"></span>'
+          + escapeHtml(name) + " (" + seriesMap.get(name).length + ")";
+        chip.addEventListener("click", () => {
+          replayState.channels[name] = !replayState.channels[name];
+          drawWaveform();
+        });
+        replayUi.legend.appendChild(chip);
+      });
+
+      const activeNames = names.filter((n) => replayState.channels[n]);
+      if (activeNames.length === 0) {
+        replayUi.waveStats.textContent = "所有通道已关闭，点击上方图例打开显示。";
+        return;
+      }
+
+      let yMin = Infinity;
+      let yMax = -Infinity;
+      for (const n of activeNames) {
+        for (const pt of seriesMap.get(n)) {
+          if (pt.val < yMin) yMin = pt.val;
+          if (pt.val > yMax) yMax = pt.val;
+        }
+      }
+      if (!Number.isFinite(yMin) || !Number.isFinite(yMax)) return;
+      if (yMax === yMin) {
+        yMin -= 1;
+        yMax += 1;
+      }
+      const padL = 52;
+      const padR = 12;
+      const padT = 12;
+      const padB = 18;
+      const plotW = Math.max(40, cssW - padL - padR);
+      const plotH = Math.max(30, cssH - padT - padB);
+      const xScale = frames.length > 1 ? plotW / (frames.length - 1) : 1;
+
+      ctx.strokeStyle = "#1f242d";
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 4; g += 1) {
+        const y = padT + (plotH * g) / 4;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        const labelVal = yMax - ((yMax - yMin) * g) / 4;
+        ctx.fillStyle = "#6e7681";
+        ctx.font = "11px monospace";
+        ctx.fillText(labelVal.toFixed(2), 4, y + 3);
+      }
+
+      if (errIndices.length > 0 && frames.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = "#ff7b7244";
+        ctx.setLineDash([3, 3]);
+        for (const ei of errIndices.slice(0, 200)) {
+          const x = padL + ei * xScale;
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, padT + plotH);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      activeNames.forEach((name) => {
+        const idx = names.indexOf(name);
+        const pts = seriesMap.get(name);
+        ctx.strokeStyle = WAVE_COLORS[idx % WAVE_COLORS.length];
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        if (pts.length > plotW * 2) {
+          const buckets = new Map();
+          for (const pt of pts) {
+            const bx = Math.floor(pt.idx * xScale);
+            let b = buckets.get(bx);
+            if (!b) {
+              b = { min: pt.val, max: pt.val };
+              buckets.set(bx, b);
+            } else {
+              if (pt.val < b.min) b.min = pt.val;
+              if (pt.val > b.max) b.max = pt.val;
+            }
+          }
+          let started = false;
+          for (const [bx, b] of Array.from(buckets.entries()).sort((a, c) => a[0] - c[0])) {
+            const x = padL + bx;
+            const yLo = padT + plotH - ((b.min - yMin) / (yMax - yMin)) * plotH;
+            const yHi = padT + plotH - ((b.max - yMin) / (yMax - yMin)) * plotH;
+            if (!started) {
+              ctx.moveTo(x, yHi);
+              started = true;
+            } else {
+              ctx.lineTo(x, yHi);
+            }
+            ctx.lineTo(x, yLo);
+          }
+        } else {
+          pts.forEach((pt, pi) => {
+            const x = padL + pt.idx * xScale;
+            const y = padT + plotH - ((pt.val - yMin) / (yMax - yMin)) * plotH;
+            if (pi === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+        }
+        ctx.stroke();
+      });
+
+      replayUi.waveStats.textContent = "已绘制 " + activeNames.length + " 条数值通道 · 范围 ["
+        + yMin.toFixed(3) + ", " + yMax.toFixed(3) + "] · 异常标线 " + errIndices.length + " 处";
+    }
+
+    function formatFieldListText(fields) {
+      if (!fields || fields.length === 0) return "-";
+      return fields.map((fld) => {
+        let v = "";
+        if (fld.value && fld.value.type === "num") v = String(fld.value.value);
+        else if (fld.value && fld.value.type === "bool") v = String(fld.value.value);
+        else if (fld.value) v = String(fld.value.value);
+        return fld.name + "=" + v + (fld.unit || "");
+      }).join("  ");
+    }
+
+    function renderReplayFrames() {
+      if (!replayUi) return;
+      const body = replayUi.framesBody;
+      body.textContent = "";
+      const frames = (replayState.report && replayState.report.frames) || [];
+      const kw = (replayUi.searchInput.value || "").trim().toLowerCase();
+      const onlyErr = !!replayUi.onlyErrors.checked;
+
+      const matched = frames.filter((f) => {
+        if (onlyErr && f.ok) return false;
+        if (!kw) return true;
+        const fieldsTxt = formatFieldListText(f.fields);
+        const hay = [
+          String(f.seq),
+          f.raw_text || "",
+          f.raw_hex || "",
+          f.error || "",
+          fieldsTxt,
+        ].join("\n").toLowerCase();
+        return hay.indexOf(kw) >= 0;
+      });
+
+      const shown = matched.slice(0, 500);
+      for (const f of shown) {
+        const tr = document.createElement("tr");
+        if (!f.ok) tr.className = "frame-err";
+        const cSeq = document.createElement("td");
+        cSeq.textContent = String(f.seq);
+        const cTime = document.createElement("td");
+        cTime.textContent = String(f.t_mono);
+        const cOk = document.createElement("td");
+        cOk.textContent = f.ok ? "OK" : "ERR";
+        const cFields = document.createElement("td");
+        cFields.textContent = f.error ? ("[" + f.error + "] " + formatFieldListText(f.fields)) : formatFieldListText(f.fields);
+        const cRaw = document.createElement("td");
+        cRaw.textContent = f.raw_text ? (f.raw_text + "  [" + f.raw_hex + "]") : f.raw_hex;
+        tr.appendChild(cSeq);
+        tr.appendChild(cTime);
+        tr.appendChild(cOk);
+        tr.appendChild(cFields);
+        tr.appendChild(cRaw);
+        body.appendChild(tr);
+      }
+
+      if (matched.length > shown.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "dim";
+        td.textContent = "仅渲染前 " + shown.length + " / 共 " + matched.length + " 条匹配帧（请用搜索或导出查看完整 CSV/TXT）。";
+        tr.appendChild(td);
+        body.appendChild(tr);
+      } else if (shown.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "dim";
+        td.textContent = "没有匹配的帧记录。";
+        tr.appendChild(td);
+        body.appendChild(tr);
+      }
+    }
+
+    async function runReplayExport() {
+      if (!replayUi) return;
+      if (!replayState.sessionId) {
+        replayUi.exportStatus.textContent = "当前没有关联落盘会话 ID，请从「日志列表」打开历史会话再导出。";
+        return;
+      }
+      replayUi.exportBtn.disabled = true;
+      replayUi.exportStatus.textContent = "导出中…";
+      try {
+        const args = readReplayParserArgs();
+        const rootArg = replayState.mode === "offline"
+          ? (replayState.root ? replayState.root : null)
+          : (ui && ui.sessionsRoot ? (ui.sessionsRoot.value.trim() || null) : null);
+        const res = await invoke("export_session_replay", {
+          root: rootArg,
+          sessionId: replayState.sessionId,
+          parser: args.parser,
+          headerHex: args.headerHex,
+          trailerHex: args.trailerHex,
+          frameLen: args.frameLen,
+          checksum: args.checksum,
+          format: replayUi.exportFmt.value,
+          destPath: replayUi.exportPath.value.trim() || null,
+        });
+        replayUi.exportStatus.textContent = "已导出 " + res.bytes + " B → " + res.path;
+      } catch (e) {
+        replayUi.exportStatus.textContent = "导出失败：" + e;
+      } finally {
+        replayUi.exportBtn.disabled = false;
+      }
+    }
+
+    function bindReplayControls() {
+      replayUi = {
+        openLiveBtn: document.getElementById("openLiveWave"),
+        overlay: document.getElementById("replayOverlay"),
+        title: document.getElementById("replayTitle"),
+        refreshLiveBtn: document.getElementById("replayRefreshLiveBtn"),
+        closeBtn: document.getElementById("replayClose"),
+        meta: document.getElementById("replayMeta"),
+        parserKind: document.getElementById("replayParserKind"),
+        headerHex: document.getElementById("replayHeaderHex"),
+        trailerHex: document.getElementById("replayTrailerHex"),
+        frameLen: document.getElementById("replayFrameLen"),
+        checksum: document.getElementById("replayChecksum"),
+        applyBtn: document.getElementById("replayApplyParser"),
+        legend: document.getElementById("waveformLegend"),
+        canvas: document.getElementById("waveformCanvas"),
+        waveStats: document.getElementById("waveformStats"),
+        searchInput: document.getElementById("replaySearchInput"),
+        onlyErrors: document.getElementById("replayOnlyErrors"),
+        exportFmt: document.getElementById("replayExportFmt"),
+        exportPath: document.getElementById("replayExportPath"),
+        exportBtn: document.getElementById("replayExportBtn"),
+        exportStatus: document.getElementById("replayExportStatus"),
+        framesBody: document.getElementById("replayFramesBody"),
+      };
+      if (replayUi.openLiveBtn) replayUi.openLiveBtn.addEventListener("click", openLiveWaveView);
+      if (replayUi.closeBtn) replayUi.closeBtn.addEventListener("click", closeReplayOverlay);
+      if (replayUi.overlay) {
+        replayUi.overlay.addEventListener("click", (e) => {
+          if (e.target === replayUi.overlay) closeReplayOverlay();
+        });
+      }
+      if (replayUi.parserKind) replayUi.parserKind.addEventListener("change", syncReplayParserInputs);
+      if (replayUi.applyBtn) {
+        replayUi.applyBtn.addEventListener("click", () => {
+          replayState.channels = {};
+          if (replayState.mode === "live") runLiveParseNow();
+          else runOfflineReplay();
+        });
+      }
+      if (replayUi.refreshLiveBtn) {
+        replayUi.refreshLiveBtn.addEventListener("click", () => {
+          if (replayState.mode === "live") runLiveParseNow();
+        });
+      }
+      if (replayUi.searchInput) replayUi.searchInput.addEventListener("input", renderReplayFrames);
+      if (replayUi.onlyErrors) replayUi.onlyErrors.addEventListener("change", renderReplayFrames);
+      if (replayUi.exportBtn) replayUi.exportBtn.addEventListener("click", runReplayExport);
+      syncReplayParserInputs();
+    }
+
+    // =====================================================================
+    // 6.8 H6：.embproj 便携工程读写
+    // =====================================================================
+    function buildParserConfigFromUi() {
+      const kind = replayUi && replayUi.parserKind ? replayUi.parserKind.value : "line_kv";
+      if (kind === "delimited_hex") {
+        const hdr = hexToBytes(replayUi.headerHex ? replayUi.headerHex.value : "");
+        const tail = hexToBytes(replayUi.trailerHex ? replayUi.trailerHex.value : "");
+        const flRaw = replayUi.frameLen ? parseInt(replayUi.frameLen.value.trim(), 10) : NaN;
+        return {
+          kind: "delimited_hex",
+          header: Array.from(hdr),
+          trailer: Array.from(tail),
+          frame_len: Number.isFinite(flRaw) && flRaw > 0 ? flRaw : null,
+          checksum: replayUi.checksum ? replayUi.checksum.value : "none",
+        };
+      }
+      if (kind === "fixed_length") {
+        const flRaw = replayUi.frameLen ? parseInt(replayUi.frameLen.value.trim(), 10) : NaN;
+        return {
+          kind: "fixed_length",
+          frame_len: Number.isFinite(flRaw) && flRaw > 0 ? flRaw : 8,
+          checksum: replayUi.checksum ? replayUi.checksum.value : "none",
+        };
+      }
+      if (kind === "raw_hex") {
+        const flRaw = replayUi.frameLen ? parseInt(replayUi.frameLen.value.trim(), 10) : NaN;
+        return {
+          kind: "raw_hex",
+          max_bytes: Number.isFinite(flRaw) && flRaw > 0 ? flRaw : 32,
+        };
+      }
+      return { kind: "line_kv" };
+    }
+
+    function applyParserConfigToUi(parser) {
+      if (!replayUi || !parser || !parser.kind) return;
+      replayUi.parserKind.value = parser.kind;
+      const toHexStr = (arr) => Array.isArray(arr)
+        ? arr.map((b) => Number(b).toString(16).padStart(2, "0").toUpperCase()).join("")
+        : "";
+      if (parser.kind === "delimited_hex") {
+        replayUi.headerHex.value = toHexStr(parser.header);
+        replayUi.trailerHex.value = toHexStr(parser.trailer);
+        replayUi.frameLen.value = parser.frame_len != null ? String(parser.frame_len) : "";
+        replayUi.checksum.value = parser.checksum || "none";
+      } else if (parser.kind === "fixed_length") {
+        replayUi.headerHex.value = "";
+        replayUi.trailerHex.value = "";
+        replayUi.frameLen.value = parser.frame_len != null ? String(parser.frame_len) : "8";
+        replayUi.checksum.value = parser.checksum || "none";
+      } else if (parser.kind === "raw_hex") {
+        replayUi.headerHex.value = "";
+        replayUi.trailerHex.value = "";
+        replayUi.frameLen.value = parser.max_bytes != null ? String(parser.max_bytes) : "32";
+        replayUi.checksum.value = "none";
+      } else {
+        replayUi.headerHex.value = "";
+        replayUi.trailerHex.value = "";
+        replayUi.frameLen.value = "";
+        replayUi.checksum.value = "none";
+      }
+      syncReplayParserInputs();
+    }
+
+    function collectCurrentProject() {
+      const baud = parseInt(ui.baud.value, 10);
+      const dataBits = parseInt(ui.dataBits.value, 10);
+      const stopBits = parseInt(ui.stopBits.value, 10);
+      const gitRepo = (gitUi && gitUi.repoInput && gitUi.repoInput.value.trim())
+        ? gitUi.repoInput.value.trim()
+        : ui.repoPath.value.trim();
+      const sessionsRoot = ui.sessionsRoot.value.trim()
+        || (gitUi && gitUi.sessionsRoot ? gitUi.sessionsRoot.value.trim() : "");
+      return {
+        schema_version: 1,
+        name: "embhub-workspace",
+        serial: {
+          port: ui.port.value || "",
+          baud: Number.isFinite(baud) && baud > 0 ? baud : 115200,
+          data_bits: Number.isFinite(dataBits) ? dataBits : 8,
+          parity: ui.parity.value || "none",
+          stop_bits: Number.isFinite(stopBits) ? stopBits : 1,
+          flow_control: ui.flowControl.value || "none",
+          repo_path: ui.repoPath.value.trim(),
+          bin_path: ui.binPath.value.trim(),
+        },
+        parser: buildParserConfigFromUi(),
+        git_repo: gitRepo,
+        sessions_root: sessionsRoot,
+        ssh_profiles: Array.isArray(sshProfiles) ? sshProfiles : [],
+      };
+    }
+
+    function applyLoadedProject(proj) {
+      if (!proj) return;
+      const s = proj.serial || {};
+      if (s.port && ui.port) {
+        const hasOpt = Array.from(ui.port.options).some((o) => o.value === s.port);
+        if (!hasOpt) {
+          const opt = document.createElement("option");
+          opt.value = s.port;
+          opt.textContent = s.port + " (来自工程)";
+          ui.port.appendChild(opt);
+        }
+        ui.port.value = s.port;
+      }
+      if (!running) {
+        if (s.baud) ui.baud.value = String(s.baud);
+        if (s.data_bits) ui.dataBits.value = String(s.data_bits);
+        if (s.parity) ui.parity.value = s.parity;
+        if (s.stop_bits) ui.stopBits.value = String(s.stop_bits);
+        if (s.flow_control) {
+          const fc = s.flow_control === "rts_cts" ? "rtscts"
+            : (s.flow_control === "xon_xoff" ? "xonxoff" : s.flow_control);
+          ui.flowControl.value = fc;
+        }
+        if (s.repo_path != null) ui.repoPath.value = s.repo_path;
+        if (s.bin_path != null) ui.binPath.value = s.bin_path;
+        updateFpHint();
+      }
+      if (proj.git_repo != null && gitUi && gitUi.repoInput) gitUi.repoInput.value = proj.git_repo;
+      if (proj.sessions_root != null) {
+        ui.sessionsRoot.value = proj.sessions_root;
+        if (gitUi && gitUi.sessionsRoot) gitUi.sessionsRoot.value = proj.sessions_root;
+      }
+      if (proj.parser) applyParserConfigToUi(proj.parser);
+      if (Array.isArray(proj.ssh_profiles)) {
+        sshProfiles = proj.ssh_profiles;
+        renderSshProfiles(sshProfiles.length ? 0 : null);
+        if (sshProfiles.length) fillSshFormProfile(sshProfiles[0]);
+      }
+    }
+
+    async function loadProjectFromUi() {
+      if (!projectUi) return;
+      projectUi.status.textContent = "加载工程中…";
+      try {
+        const p = projectUi.path.value.trim() || null;
+        const proj = await invoke("load_project_file", { path: p });
+        applyLoadedProject(proj);
+        projectUi.status.className = "dim ok";
+        projectUi.status.textContent = "已加载工程：" + proj.name + (running ? "（串口运行中，未覆盖已打开的端口参数）" : "");
+        log("已加载 .embproj 工程配置：" + proj.name, "ok");
+      } catch (e) {
+        projectUi.status.className = "dim err";
+        projectUi.status.textContent = "加载失败：" + e;
+        log("加载 .embproj 失败：" + e, "err");
+      }
+    }
+
+    async function saveProjectFromUi() {
+      if (!projectUi) return;
+      projectUi.status.textContent = "保存工程中…";
+      try {
+        const proj = collectCurrentProject();
+        const p = projectUi.path.value.trim() || null;
+        const written = await invoke("save_project_file", { path: p, project: proj });
+        projectUi.path.value = written;
+        projectUi.status.className = "dim ok";
+        projectUi.status.textContent = "已保存 → " + written;
+        log("已保存 .embproj：" + written, "ok");
+      } catch (e) {
+        projectUi.status.className = "dim err";
+        projectUi.status.textContent = "保存失败：" + e;
+        log("保存 .embproj 失败：" + e, "err");
+      }
+    }
+
+    function bindProjectControls() {
+      projectUi = {
+        path: document.getElementById("projectPath"),
+        loadBtn: document.getElementById("projectLoadBtn"),
+        saveBtn: document.getElementById("projectSaveBtn"),
+        status: document.getElementById("projectStatus"),
+      };
+      if (projectUi.loadBtn) projectUi.loadBtn.addEventListener("click", loadProjectFromUi);
+      if (projectUi.saveBtn) projectUi.saveBtn.addEventListener("click", saveProjectFromUi);
+    }
+
+    // =====================================================================
     // 7. 布局不变量 harness：?selftest=1（或点「跑布局自检」）
     //
     //    **只测量，不改正常布局**：先把尺寸/可见性/功能区/持久化内容存起来，跑完原样还原。
@@ -1601,6 +3414,10 @@
       "refresh", "port", "open", "close", "send", "clear", "showTs", "repoPath", "txInput",
       // H2：侧边栏的三个功能项也必须真的画出来（否则切不了功能）
       "fnBtn-serial", "fnBtn-ssh", "fnBtn-git",
+      // H3：切到 Git 功能区时验证核心控件未遮挡
+      "gitRepoInput", "gitRefreshBtn", "gitFilterInput",
+      // H4：切到 SSH 功能区时验证核心控件未遮挡
+      "sshHostInput", "sshExecBtn", "sshUploadBtn",
     ];
     /** 每个功能区视图额外各测两个尺寸（「对每个功能视图跑同一套不变量」）。 */
     const FUNCTION_SIZES = [{ w: 1024, h: 720 }, { w: 640, h: 480 }];
@@ -2094,6 +3911,8 @@
     }
 
     async function runSelftest() {
+      inSelftest = true;
+      try {
       const saved = {
         width: appEl.style.width,
         height: appEl.style.height,
@@ -2366,6 +4185,9 @@
       ui.selftestJson.textContent = JSON.stringify(report, null, 2);
       ui.selftestReport.classList.add("open");
       return report;
+      } finally {
+        inSelftest = false;
+      }
     }
 
     // =====================================================================
@@ -2414,12 +4236,18 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (ui.selftestReport.classList.contains("open")) ui.selftestReport.classList.remove("open");
+      else if (replayUi && replayUi.overlay && replayUi.overlay.classList.contains("open")) closeReplayOverlay();
       else if (ui.sessionsOverlay.classList.contains("open")) showOverlay(false);
     });
     window.addEventListener("resize", () => applyLayout());
     if (typeof ResizeObserver !== "undefined") {
       new ResizeObserver(() => applyLayout()).observe(appEl);
     }    });
+
+    bootStep("bindGitControls", () => bindGitControls());
+    bootStep("bindSshControls", () => bindSshControls());
+    bootStep("bindReplayControls", () => bindReplayControls());
+    bootStep("bindProjectControls", () => bindProjectControls());
 
 
     // 显示批次：节奏由 core 的批量策略决定（≥8 KiB 或 ≥30 ms）；
@@ -2443,6 +4271,8 @@
     // 放在最后是因为切换只换渲染，而上面那些 `ui.*` 引用与事件绑定必须先指向串口助手那份 DOM。
     bootStep("restoreFunction", () => {
       if (workspace.current && workspace.current !== activeFunction) switchFunction(workspace.current);
+      if (workspace.current === "git") maybeLoadGitView();
+      if (workspace.current === "ssh") maybeLoadSshView();
     });
 
     // =====================================================================

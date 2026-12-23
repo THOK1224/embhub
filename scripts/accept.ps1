@@ -55,14 +55,14 @@ Write-Host "[B] build, tests, static checks" -ForegroundColor Yellow
 $r = Invoke-Cargo @('test','-p','embhub-core')
 $m = [regex]::Match($r.Text, '(\d+) passed; (\d+) failed')
 $seen = if ($m.Success) { $m.Value } else { 'no "N passed" line' }
-Report 'B1' 'cargo test -p embhub-core  (expect 89 passed / 0 failed)' `
+Report 'B1' 'cargo test -p embhub-core  (expect 119 passed / 0 failed)' `
        ($r.Code -eq 0 -and $m.Success -and [int]$m.Groups[2].Value -eq 0) `
        ("exit={0}  {1}" -f $r.Code, $seen)
 
 $r = Invoke-Cargo @('test','-p','embhub-cli')
 $m = [regex]::Match($r.Text, '(\d+) passed; (\d+) failed')
 $seen = if ($m.Success) { $m.Value } else { 'no "N passed" line' }
-Report 'B2' 'cargo test -p embhub-cli   (expect 34 passed / 0 failed)' `
+Report 'B2' 'cargo test -p embhub-cli   (expect 43 passed / 0 failed)' `
        ($r.Code -eq 0 -and $m.Success -and [int]$m.Groups[2].Value -eq 0) `
        ("exit={0}  {1}" -f $r.Code, $seen)
 
@@ -78,7 +78,7 @@ Report 'B5' 'cargo build -p embhub-app   (GUI must stay buildable)' ($r.Code -eq
 $r = Invoke-Cargo @('test','-p','embhub-app')
 $m = [regex]::Match($r.Text, '(\d+) passed; (\d+) failed')
 $seen = if ($m.Success) { $m.Value } else { 'no "N passed" line' }
-Report 'B6' 'cargo test -p embhub-app    (expect 31 passed / 0 failed)' `
+Report 'B6' 'cargo test -p embhub-app    (expect 36 passed / 0 failed)' `
        ($r.Code -eq 0 -and $m.Success -and [int]$m.Groups[2].Value -eq 0) `
        ("exit={0}  {1}" -f $r.Code, $seen)
 
@@ -178,6 +178,66 @@ $r = Invoke-Cargo @('run','--quiet','-p','embhub-cli','--','send','--port','NOPE
 Report 'F3' 'send with an empty payload (must be refused before touching a port)' `
        ($r.Code -ne 0) ("exit={0} (expected nonzero)" -f $r.Code)
 
+# ---------------------------------------------------------------- H: Git read-only traceability
+Write-Host ""
+Write-Host "[H] Git read-only traceability (H3)" -ForegroundColor Yellow
+
+$r = Invoke-Cargo @('run','--quiet','-p','embhub-cli','--','git','state','--repo','.','--json')
+$stateOk = $r.Text -match '"head":\s*"[0-9a-f]{40}"'
+Report 'H1' 'git state --repo . --json  (40-hex HEAD, read-only, exit 0)' `
+       ($r.Code -eq 0 -and $stateOk) ("exit={0}" -f $r.Code)
+
+$r = Invoke-Cargo @('run','--quiet','-p','embhub-cli','--','git','log','--repo','.','--limit','5','--json')
+$logOk = $r.Text -match '"hash":\s*"[0-9a-f]{40}"'
+Report 'H2' 'git log --repo . --json    (non-empty commits, exit 0)' `
+       ($r.Code -eq 0 -and $logOk) ("exit={0}" -f $r.Code)
+
+$r = Invoke-Cargo @('run','--quiet','-p','embhub-cli','--','git','diff','--repo','.','--rev','HEAD','--json')
+$diffOk = ($r.Text -match '"hash":\s*"[0-9a-f]{40}"') -and ($r.Text -match '"diff":')
+Report 'H3' 'git diff --repo . --rev HEAD (read-only diff JSON, exit 0)' `
+       ($r.Code -eq 0 -and $diffOk) ("exit={0}" -f $r.Code)
+
+# ---------------------------------------------------------------- S: SSH / SFTP toolchain and validation
+Write-Host ""
+Write-Host "[S] SSH / SFTP toolchain and validation (H4)" -ForegroundColor Yellow
+
+$r = Invoke-Cargo @('run','--quiet','-p','embhub-cli','--','ssh','check','--json')
+$sshAvail = $r.Text -match '"ssh_available":\s*true'
+Report 'S1' 'ssh check --json           (local OpenSSH detected, exit 0)' `
+       ($r.Code -eq 0 -and $sshAvail) ("exit={0}" -f $r.Code)
+
+$r = Invoke-Cargo @('run','--quiet','-p','embhub-cli','--','ssh','exec','--host','-bad','--cmd','uname')
+Report 'S2' 'ssh exec --host -bad       (flag injection refused, exit nonzero)' `
+       ($r.Code -ne 0) ("exit={0} (expected nonzero)" -f $r.Code)
+
+$r = Invoke-Cargo @('run','--quiet','-p','embhub-cli','--','ssh','upload','--host','127.0.0.1','--local','no-such-fw.bin','--remote','/tmp/fw.bin')
+Report 'S3' 'ssh upload missing file    (refused before invoking scp, exit nonzero)' `
+       ($r.Code -ne 0) ("exit={0} (expected nonzero)" -f $r.Code)
+
+# ---------------------------------------------------------------- P: offline replay & parser
+Write-Host ""
+Write-Host "[P] Offline replay and protocol parser (H5)" -ForegroundColor Yellow
+
+$r = Invoke-Cargo @('test','-p','embhub-core','realtime_and_replay_produce_byte_identical_frames')
+Report 'P1' 'realtime vs replay parity  (byte-identical Frame output, exit 0)' `
+       ($r.Code -eq 0 -and $r.Text -match '1 passed') ("exit={0}" -f $r.Code)
+
+$r = Invoke-Cargo @('run','--quiet','-p','embhub-cli','--','replay','--root','.','--session','s1','--parser','fixed_length')
+Report 'P2' 'replay invalid CLI args    (missing frame-len rejected, exit nonzero)' `
+       ($r.Code -ne 0) ("exit={0} (expected nonzero)" -f $r.Code)
+
+# ---------------------------------------------------------------- J: portable project & port mutex
+Write-Host ""
+Write-Host "[J] Portable project (.embproj) and port mutex (H6)" -ForegroundColor Yellow
+
+$r = Invoke-Cargo @('test','-p','embhub-core','port_lease_prevents_concurrent_double_claim')
+Report 'J1' 'same-port mutual exclusion (PortLease rejects duplicate claim, exit 0)' `
+       ($r.Code -eq 0 -and $r.Text -match '1 passed') ("exit={0}" -f $r.Code)
+
+$r = Invoke-Cargo @('run','--quiet','-p','embhub-cli','--','project','validate','--file','no-such-project.embproj')
+Report 'J2' 'project validate missing   (missing/invalid .embproj refused, exit nonzero)' `
+       ($r.Code -ne 0) ("exit={0} (expected nonzero)" -f $r.Code)
+
 # ---------------------------------------------------------------- summary
 Write-Host ""
 Write-Host ("=== summary: {0} passed, {1} failed ===" -f $script:passes, $script:fails) -ForegroundColor Cyan
@@ -194,6 +254,7 @@ Write-Host "  G8  serial params: data bits / parity / stop bits / flow control t
 Write-Host "      controls lock while running; illegal combos show the exact core reason"
 Write-Host "  G9  receive-area wall-clock timestamp toggle works and matches real time"
 Write-Host "  G10 timed send: interval works; stopping really stops; closing the session stops it"
+Write-Host "  G11..G22 see docs/ACCEPTANCE.md section 3 (layout, fingerprint, sidebar, Git, SSH, replay, project)"
 Write-Host ""
 
 Pop-Location

@@ -3,7 +3,7 @@
 面向嵌入式开发的桌面集成工具：把**串口调试**、**SSH/SFTP**、**Git** 放进同一条工作流，
 并把每份日志与**当时运行的固件指纹**（commit + dirty + bin hash）绑定起来。
 
-> **当前状态：Phase 0 + 增量 A/B1/B2/C1/C2a/C2b/F1/F2/G1/G2/H1a/H1b/H2 均已验收。当前暂停点：H2（功能区侧边栏）之后。**
+> **当前状态：Phase 0 + 增量 A/B1/B2/C1/C2a/C2b/F1/F2/G1/G2/H1a/H1b/H2/H3（Git 溯源）/H4（SSH/SFTP）/H5（协议解析、离线回放与原生波形）/H6（同物理口互斥、`.embproj` 便携工程与 RUNBOOK）均已完成并通过自动化验收。**
 > ✅ **Phase 0 全部通过**：Rust 工具链、MSVC 链接、Tauri v2 编译、WebView2 就位、窗口正常打开、**插拔串口后列表能刷新**、**115200 下能收到板子发来的真实数据**。
 > ✅ 增量 A：`ByteSource` + `LogStore` + `cli selftest`（零丢失闭环）。证据见 [`LOG.md`](LOG.md) 第 5 轮。
 > ✅ 增量 B1：`fingerprint` 固件指纹采集 + 自实现 SHA-256（bin_hash 与 Windows `Get-FileHash` 交叉校验一致）。证据见 [`LOG.md`](LOG.md) 第 7 轮。
@@ -11,8 +11,8 @@
 > ✅ 增量 C1：**流式管线与背压**（SPEC 4.3）。captain 用两项独立验证确认「显示可丢、落盘不可丢」：把显示队列容量设为 **0**（显示 100% 丢弃）时落盘仍零丢失；并用**纯 PowerShell 直接解析磁盘分片**数出 payload 536,870,912 == 源产出，**差 = 0**。证据见 [`LOG.md`](LOG.md) 第 9 轮。
 > ✅ 增量 C2a：**发送能力 `ByteSink` + `Session` 最小实现 + `cli send`/`loopback`**。`loopback --bytes 1000000` 证明「写入 == 读回 == 落盘 == 回放」。证据见 [`LOG.md`](LOG.md) 第 10 轮。
 > ✅ 增量 C2b：**GUI 串口助手面板**（打开/关闭会话、接收区文本↔HEX、发送区文本/HEX + 追加 CR/LF/CRLF、RX/TX/显示丢弃 计数）。captain 验到「能编译 + 命令/事件/元素 id 接线对称 + 适配层 8 个单测」，**交互部分无人点过**（沙箱内 WebView2 起不来），已移交为 G1–G7 用户验收项。证据见 [`LOG.md`](LOG.md) 第 11 轮。
-> ⚠️ **待你验**：`.\scripts\accept.ps1` 跑自动项（**20 项**）＋ [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) 第 3 节的 **G1–G17**（含**真机发送**、**串口参数真机生效**、**定时发送停止后不再发**、**布局 harness**、**切换功能区不丢数据**）。
-> 全项目测试基线：**core 89 + cli 34 + app 31 = 154 passed**，另有**布局求解器 35 项**（`node crates\embhub-app\ui\layout.test.js`，纯函数、无需浏览器，已纳入一键验收 B7）；一键验收 `scripts\accept.ps1`（**20 项**）**20 passed / 0 failed**；`clippy -D warnings` 与 `fmt --check` 干净。布局闸门 **106 条断言**（含**「声明行 vs 首次执行行」顺序规则**，防 TDZ 这类"能全绿却启动即崩"的缺陷）。
+> ⚠️ **待你验**：`.\scripts\accept.ps1` 跑自动项（**30 项**）＋ [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) 第 3 节的 **G1–G22**（含**真机发送**、**串口参数真机生效**、**定时发送停止后不再发**、**布局 harness**、**切换功能区不丢数据**、**Git 溯源**、**SSH / SFTP 远程操作**、**协议解析波形导出**、**`.embproj` 工程读写**）。
+> 全项目测试基线：**core 119 + cli 43 + app 36 = 198 passed**，另有**布局求解器 40 项**（`node crates\embhub-app\ui\layout.test.js`，纯函数、无需浏览器，已纳入一键验收 B7）；一键验收 `scripts\accept.ps1`（**30 项**）**30 passed / 0 failed**；`clippy -D warnings`、`fmt --check` 与 `--release` 编译均干净。
 
 ---
 
@@ -35,8 +35,8 @@ embhub/
 ├── Cargo.toml                  # workspace：core / cli / app
 ├── crates/
 │   ├── embhub-core/            # ★ 核心层：与 UI 无关，可独立 cargo test
-│   │   └── src/lib.rs          #   模块注册与再导出（crc / sha256 / fingerprint / source / store / pipeline / session）
-│   ├── embhub-cli/             # 无头入口：list / read（脚本化、CI、人工验收）
+│   │   └── src/lib.rs          #   模块注册与再导出（crc / sha256 / fingerprint / git / parse / project / ssh / source / store / pipeline / session）
+│   ├── embhub-cli/             # 无头入口：list / read / selftest / fingerprint / stream / loopback / send / sessions / git / ssh / replay / project
 │   └── embhub-app/             # Tauri v2 桌面外壳（只做 core 的薄适配）
 │       ├── src/main.rs         #   薄适配层：Tauri 命令 + 事件泵 + 布局闸门测试；窗口在 setup() 里建
 │       ├── tauri.conf.json     #   windows 置空（窗口由代码创建，以便指定 data_directory）
@@ -49,6 +49,8 @@ embhub/
 ├── docs/
 │   ├── SPEC.md                 # 设计原则 / 五个模块契约 / 边界 / 验收标准
 │   ├── PLAN.md                 # 实施计划 v0.3（架构 / 选型 / 8 个阶段 / 风险 / 验收）
+│   ├── RUNBOOK.md              # 运行、构建、CLI、绿色打包与排障手册
+│   ├── ACCEPTANCE.md           # 验收清单（30 项自动 + 22 项人工）
 │   ├── DECISION-2026-10-14-stack-tauri-v2.md   # 技术栈决策记录
 │   └── research/               # 调研报告 + 原始证据（raw/）
 ├── LOG.md                      # 施工日志（每轮做了什么、为什么、验证了什么）
@@ -115,6 +117,26 @@ cargo run -p embhub-app                      # 启动 spike 窗口
   取不到的字段用 `Field<T> { Value(T), Missing(String) }` 表示——**「看着有指纹、其实是空的」在类型上不成立**。
 - `embhub-core::sha256` —— 自实现的流式 SHA-256（纯 std，**零新增第三方依赖**），与 Windows `Get-FileHash` 在真实文件上逐字符一致。
 - `embhub-cli fingerprint --repo <dir> [--bin <file>]` —— 打印全部字段，缺失字段打印原因并汇总清单；采集失败仍以 0 退出（**不是命令失败**），仅缺 `--repo` 时以 1 退出。
+
+**Phase 1 增量 H4：SSH / SFTP 远程操作功能区（Phase 4 第一期，已自动验收，真机 SSH 交互待你验）**
+
+- `embhub-core::ssh` —— 基于本机系统 OpenSSH（`ssh` / `scp`，OpenSSH 9+ 默认走 SFTP 协议，零新增 crate）：
+  - 主机配置校验与参数防注入构造（强制 `BatchMode=yes`、超时强杀、TOFU `accept-new` / `strict` 策略、绝不存储明文密码）；
+  - `exec` 与 `exec_and_log`：支持非交互远端命令执行，输出可写入 v2 `LogStore` 并绑定固件指纹；
+  - `transfer`：SFTP 上传与下载，传输前校验本地文件存在性与合法路径；
+  - `load_profiles` / `save_profiles`：绿色便携存储至 `ssh_profiles.json`（含 `deny_unknown_fields` 拒绝含密码字段）。
+- `embhub-cli ssh <check|exec|upload|download> ... [--json]` —— 无头工具链检测与远程命令/传输入口。
+- GUI SSH 功能区（去占位，三区域树：`ssh_conn` / `ssh_exec` / `ssh_sftp`，由 `ui/layout.js` 唯一求解器托管）：
+  - 主机配置管理、OpenSSH 状态探测、嵌入式常用诊断快捷指令、命令输出区与「在 Git 中看日志」跳转、SFTP 上传下载记录。
+
+**Phase 1 增量 H3：Git 只读溯源功能区（Phase 5 核心，已自动验收，GUI 交互待你验）**
+
+- `embhub-core::git` —— 只读系统 `git` CLI 封装：`repo_state`（branch / detached / 40 位 HEAD / dirty / 变更文件列表，保留 `--porcelain` 前导空格）、`commit_log`（提交列表）、`commit_diff`（元信息 + `--stat` + unified diff，带输出上限与 UTF-8 边界截断）；全路径带超时终止、`GIT_TERMINAL_PROMPT=0`、分类错误 `GitError` 与 core 侧只读闸门测试。
+- `embhub-cli git <state|log|diff> --repo <dir> [--limit N] [--rev <hash>] [--json]` —— 无头验收入口；附带双提交 + 双会话（不同 `commit` / `bin_hash`）闭环溯源测试。
+- GUI Git 功能区（去占位，三区域树：`git_status` / `git_commits` / `git_diff`，由 `ui/layout.js` 唯一求解器托管）：
+  - 仓库状态条（branch / HEAD / dirty + 变更文件）与会话日志列表集成，支持按 `commit` / `bin_hash` / `dirty` / 关键字过滤；
+  - 右侧提交历史列表反向标注每个 commit 关联的日志数量，点击即可只读查看 `--stat` 与逐行着色的 diff；
+  - 串口参数区指纹状态与历史日志列表浮层支持「在 Git 中看 Diff」一键跳转定位，且严格只读、不改仓库。
 
 **Phase 1 增量 H2：功能区侧边栏与视图切换（已验收，真机交互待你验）**
 
@@ -269,16 +291,15 @@ cargo run -p embhub-app                      # 启动 spike 窗口
 
 ### 规划中（见 PLAN）
 
-| 阶段 | 内容 |
+| 阶段 | 状态 |
 | --- | --- |
-| Phase 1 ★ | 串口最小闭环 + **固件指纹写进日志头** + 分片落盘 + 回放 |
-| Phase 2 | `Session` 模型 + `.embproj` 工程文件 + 多设备会话矩阵 |
-| Phase 3 | uPlot 流式波形 + 内建解析器（行/HEX/定长帧/校验和） |
-| Phase 4 | SSH/SFTP（russh），先命令执行 + 文件传输，后补交互式终端（xterm.js） |
-| Phase 5 ★ | Git 溯源：**按固件版本过滤日志 + 一键跳到对应 commit** |
-| Phase 6 | 解析扩展与回放复用（同一逻辑实时/回放结果逐字节一致） |
-| Phase 7 | 烧录与调试集成（编排 `probe-rs` / `openocd` / `esptool` 子进程，不写驱动） |
-| Phase 8 | `tauri build` 打包 + 绿色便携 |
+| Phase 1 ★ | 已完成：串口最小闭环 + **固件指纹写进日志头** + 分片落盘 + 回放 |
+| Phase 2 | 已完成：`Session` / `PortLease` 同口互斥 + `.embproj` 便携工程文件 |
+| Phase 3 & 6 ★ | 已完成：确定性协议解析器（`LineKv`/`DelimitedHex`/`FixedLength`/`RawHex`）+ 原生 `<canvas>` 波形 + 实时/离线字节级同源回放 + CSV/TXT/BIN 导出 |
+| Phase 4 | 已完成：基于系统 OpenSSH 的 SSH 命令执行（输出写入 v2 日志）+ SFTP 传输 + 便携主机配置 |
+| Phase 5 ★ | 已完成：Git 只读溯源（仓库状态、按固件版本过滤日志、一键跳到提交 diff） |
+| Phase 7 | 规划中：烧录与调试集成（编排 `probe-rs` / `openocd` / `esptool` 子进程，采集真实 `chip` / `probe_id`） |
+| Phase 8 | 已完成：绿色便携数据目录（`EMBHUB_DATA_DIR` / `embhub-data/`）、`RUNBOOK.md` 与 Release 构建 |
 
 ### 三条硬约束（不要违反）
 
@@ -293,7 +314,8 @@ cargo run -p embhub-app                      # 启动 spike 窗口
 | 文件 | 作用 |
 | --- | --- |
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | **会话交接**（写给下一个会话的模型，不是用户）：先读清单、任务边界、关键决策、踩坑、LOG 检索入口、开工前未决事项 |
-| [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | **验收清单**：**20 项自动项 + 17 项人工项（G1–G17）**的原始命令、期望输出、通过标准，以及"什么情况下应推翻我的结论" |
+| [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) | **验收清单**：**30 项自动项 + 22 项人工项（G1–G22）**的原始命令、期望输出、通过标准，以及"什么情况下应推翻我的结论" |
+| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | **运行手册**：环境封装、日常构建/测试、CLI 速查、Release 便携发布与排障 |
 | [`docs/SPEC.md`](docs/SPEC.md) | **应该成为什么**：设计原则、五个模块契约、边界、可执行验收标准 |
 | [`docs/PLAN.md`](docs/PLAN.md) | 实施计划 v0.3：范围、差异化、架构、八阶段、风险清单 |
 | [`docs/DECISION-2026-10-14-stack-tauri-v2.md`](docs/DECISION-2026-10-14-stack-tauri-v2.md) | 技术栈决策（为什么是 Tauri v2）与 spike 判据 |

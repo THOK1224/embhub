@@ -1,8 +1,8 @@
 # embhub 验收清单
 
 > **这份文档给谁用**：项目维护者（你）在每轮施工后做独立验收。
-> **怎么用**：第 2 节的 19 条可以一条命令跑完（`.\scripts\accept.ps1`），也可以按下面的原始命令逐条手敲——**每条都给了命令、期望输出、通过标准**，所以你不必信任脚本本身。
-> **这次验收覆盖**：Phase 0 + 增量 A / B1 / B2 / C1 / C2a / C2b / F1 / F2 / G1 / G2。第 3 节是**只有你能验**的 14 条（GUI 与真实串口）。
+> **怎么用**：第 2 节的 30 条可以一条命令跑完（`.\scripts\accept.ps1`），也可以按下面的原始命令逐条手敲——**每条都给了命令、期望输出、通过标准**，所以你不必信任脚本本身。
+> **这次验收覆盖**：Phase 0 + 增量 A / B1 / B2 / C1 / C2a / C2b / F1 / F2 / G1 / G2 / H1a / H1b / H2 / H3 / H4 / H5（协议解析、离线回放与原生波形）/ H6（同口互斥、`.embproj` 便携工程与 RUNBOOK）。第 3 节是**只有你能验**的 22 条（GUI 与真实串口/SSH）。
 
 ---
 
@@ -28,23 +28,23 @@ cd "C:\Users\24928\Documents\deepseek-harness\Integrated Tool"
 # 若被执行策略拦：Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass  然后重跑
 ```
 
-期望结尾：`=== summary: 19 passed, 0 failed ===`，退出码 0。
+期望结尾：`=== summary: 30 passed, 0 failed ===`，退出码 0。
 
 ---
 
-## 2. 自动项（15 条）
+## 2. 自动项（30 条）
 
 ### B. 构建、测试、静态检查
 
 | ID | 原始命令 | 通过标准 | 失败长什么样 |
 | --- | --- | --- | --- |
-| **B1** | `.\scripts\cargo.cmd test -p embhub-core` | **63 passed; 0 failed**，退出码 0 | 数字小于 63 ⇒ 有测试被删/改名，**要追问** |
-| **B2** | `.\scripts\cargo.cmd test -p embhub-cli` | **27 passed; 0 failed**，退出码 0 | 数字小于 27 ⇒ 同上 |
+| **B1** | `.\scripts\cargo.cmd test -p embhub-core` | **119 passed; 0 failed**，退出码 0 | 数字小于 119 ⇒ 有测试被删/改名，**要追问** |
+| **B2** | `.\scripts\cargo.cmd test -p embhub-cli` | **43 passed; 0 failed**，退出码 0 | 数字小于 43 ⇒ 同上 |
 | **B3** | `.\scripts\cargo.cmd clippy --all-targets -- -D warnings` | 退出码 0，无 warning | 任何 warning 都会让它非零退出 |
 | **B4** | `.\scripts\cargo.cmd fmt --all --check` | 退出码 0，无 diff | 会打印具体 diff |
 | **B5** | `.\scripts\cargo.cmd build -p embhub-app` | 退出码 0 | GUI 被弄坏了 |
-| **B6** | `.\scripts\cargo.cmd test -p embhub-app` | **31 passed; 0 failed**（含布局、指纹、不碰仓库等永久闸门） | 适配层测试被删/改坏 |
-| **B7** | `node crates\embhub-app\ui\layout.test.js` | **18 项通过 / 0 失败**，退出码 0（布局求解器是纯函数，无需浏览器） | 求解器被改坏；若提示找不到 node，用 DSH 捆绑运行时里的 node |
+| **B6** | `.\scripts\cargo.cmd test -p embhub-app` | **36 passed; 0 failed**（含布局、指纹、不碰仓库等永久闸门） | 适配层测试被删/改坏 |
+| **B7** | `node crates\embhub-app\ui\layout.test.js` | **40 项通过 / 0 失败**，退出码 0（布局求解器是纯函数，无需浏览器） | 求解器被改坏；若提示找不到 node，用 DSH 捆绑运行时里的 node |
 
 > ⚠️ **跑验收前请确认没有正在进行的施工**：工作区是共享的，若有人正在改文件，可能得到**瞬时假 FAIL**（我实测遇到过一次：同一秒内 B6 报 30 passed / 1 failed，几秒后重跑 31 passed）。**最终验收必须在工作区静默时跑**；若出现 FAIL，先重跑一次再判断。
 
@@ -93,12 +93,42 @@ cd "C:\Users\24928\Documents\deepseek-harness\Integrated Tool"
 | **F2** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- send --port NOPE --data hex:AA55` | **退出码非 0**（且不 panic），原因点明端口打不开 |
 | **F3** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- send --port NOPE --data hex:` | **退出码非 0**：空数据必须在碰端口**之前**就被拒 |
 
+### H. Git 只读溯源（H3，不需要人工点 GUI）
+
+| ID | 原始命令 | 通过标准 |
+| --- | --- | --- |
+| **H1** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- git state --repo . --json` | 退出码 0，JSON 中含完整 40 位 hex 的 `"head"` |
+| **H2** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- git log --repo . --limit 5 --json` | 退出码 0，返回非空提交数组 |
+| **H3** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- git diff --repo . --rev HEAD --json` | 退出码 0，返回含 `"hash"` 与 `"diff"` 的 JSON |
+
+### S. SSH / SFTP 工具链与参数防御（H4，不需要目标主机）
+
+| ID | 原始命令 | 通过标准 |
+| --- | --- | --- |
+| **S1** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- ssh check --json` | 退出码 0，`"ssh_available": true` |
+| **S2** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- ssh exec --host -bad --cmd uname` | **退出码非 0**，参数注入在调用 `ssh` 前被拒 |
+| **S3** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- ssh upload --host 127.0.0.1 --local no-such-fw.bin --remote /tmp/fw.bin` | **退出码非 0**，缺失本地文件在调用 `scp` 前被拒 |
+
+### P. 协议解析与离线回放（H5）
+
+| ID | 原始命令 | 通过标准 |
+| --- | --- | --- |
+| **P1** | `.\scripts\cargo.cmd test -p embhub-core realtime_and_replay_produce_byte_identical_frames` | 退出码 0，实时 `parse_chunks` 与离线 `replay_and_parse` 产出的 `Frame` 逐字段一致（SPEC A4） |
+| **P2** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- replay --root . --session s1 --parser fixed_length` | **退出码非 0**，缺少必需的 `--frame-len` 等非法参数在解析前即被拒 |
+
+### J. 便携工程与同口互斥（H6）
+
+| ID | 原始命令 | 通过标准 |
+| --- | --- | --- |
+| **J1** | `.\scripts\cargo.cmd test -p embhub-core port_lease_prevents_concurrent_double_claim` | 退出码 0，`PortLease` 在 Win32/大小写/前缀归一化后明确拒绝同物理端口二次打开 |
+| **J2** | `.\scripts\cargo.cmd run --quiet -p embhub-cli -- project validate --file no-such-project.embproj` | **退出码非 0**，缺失或损坏的 `.embproj` 文件明确报出 I/O 或 Schema 校验错误 |
+
 > F1 是"**能发**"这条能力在没有硬件时的端到端证明：合成源提供回环写句柄，写进去的字节被同一个源读回、落盘、再回放，四方一致且逐字节相同。
 > **F 组只证明"发送链路正确"，不证明"能发给真实设备"**——真机发送见 G5。
 
 ---
 
-## 3. 只有你能验的 18 条（需要人眼 / 需要硬件）
+## 3. 只有你能验的 22 条（需要人眼 / 需要硬件）
 
 **为什么不由我验**：DSH 沙箱内 WebView2 创建必失败（`HRESULT(0x8000FFFF)`），所以窗口、点击、真实串口收发这一段**没人点过**——我只验到了"能编译 + 接线名字全对（命令集/事件名/元素 id 双向核对）+ 适配层 16 个单测"。剩下的必须你来。
 
@@ -129,6 +159,10 @@ cd "C:\Users\24928\Documents\deepseek-harness\Integrated Tool"
 | **G16** | **手动验区域交互**：① 把每条分隔条**拖到极限**（往左/往右、往上/往下都试）；② **逐个关掉区域**，再从参数区的「区域」块**重新勾上**；③ **双击分隔条**恢复默认比例；④ 拖完关完**刷新页面** | ① 到极限就**停住**（不会把邻居压没、不会溢出）；② 关掉的一定能重新打开；③ 双击后该容器回到默认比例；④ 刷新后**布局与关之前一致**（持久化了）。任何时候区域都**不重叠**、下方区域都可见可点 | 若某条分隔条拖没了邻居、或关掉的区域再也打不开，请立刻告诉我。**「最后一个可见区域」应该关不掉**并给出原因——这是刻意设计，不是 bug |
 | **G17** | **功能区切换（H2）**：① 重启 app，看左侧是否有「串口助手 / SSH / Git」三项、当前项是否高亮、能否点击切换；② **开真实串口跑一段数据 → 切到 SSH → 切回串口助手**；③ 关掉 app 再开 | ① 三项都在、切换后右侧换成对应视图（SSH/Git 只写「尚未实现」，不该有任何"看着能用"的按钮）；② **接收区内容、RX/TX 计数、事件日志一字不少、不重复，会话没有中断**（这是本轮的核心；harness 的注入只能证明 JS 缓冲路径，**证明不了真实串口会话存活**）；③ 重开回到**上次选中的功能**，且各功能的布局各自保留 | 若切换后内容变少/重复/会话掉线，**请立刻告诉我**（那等于丢数据）。另外：SSH/Git 里如果发现任何"点了没反应"的控件，也请指出——契约明令禁止假控件 |
 | **G18** | **启动失败必须可见（t33 新增）**：① 正常启动应**没有**页顶红条；②（可选、建议试一次）把 `crates\embhub-app\ui\index.html` 里任意一处启动代码改坏（例如把 `bootStep("buildView.serial", …)` 的函数名写错），重新 `cargo run -p embhub-app`；③ 按 **F9**（或点红条里的「跑布局自检」按钮） | ① 正常时无红条、控制台无 `Cannot access … before initialization`；② **页顶出现红条并写明错误原文/堆栈**（而不是像以前那样"界面看起来还行、其实整段初始化没跑"）；**单步失败不应带崩其余步骤**；③ **F9 能拉起布局自检并给出 PASS/FAIL**——它**不依赖那段可能出错初始化**，所以在布局损坏时也能用 | 试完请把红条文字贴给我。**改坏的代码记得改回来**（或用 `git diff` 确认已还原）。若正常启动就出现红条，请立刻告诉我 |
+| **G19** | **Git 只读溯源功能区（H3）**：① 切到左侧「Git」，填入本仓库或固件仓库路径点「刷新状态与日志」；② 按 commit 前缀 / `bin_hash` / 状态下拉过滤日志；③ 点某条关联会话或右侧提交历史查看 diff；④ 从串口参数区指纹或「日志列表」浮层点「在 Git 中看 Diff」；⑤ 切回串口助手 | ① 显示分支 / 40 位 HEAD / clean 或 dirty 及变更列表，无任何写仓库操作；② 过滤结果与统计数量准确；③ 提交历史显示「关联 N 条日志」徽章，diff 正常高亮且不撑宽页面；④ 能直接跳入 Git 视图并定位该 commit 的 diff；⑤ 切回串口助手后原有接收内容与会话状态完整保留 | 若出现报错、布局挤压、或查看 diff 后仓库 HEAD/工作区发生变化，请立刻贴给我 |
+| **G20** | **SSH / SFTP 功能区（H4）**：① 切到左侧「SSH」，确认顶部显示本机 OpenSSH 就绪；② 填写你的 Linux 板子/编译机 host、user、私钥并点「保存配置」，重启后看下拉列表仍在；③ 勾选「输出写入 v2 日志」，填本地仓库/bin 路径后点「测试连通性」或执行 `dmesg \| tail -n 30`；④ 点状态栏「在 Git 中看日志」；⑤ 用 SFTP 上传一个测试文件再下载回本地 | ① OpenSSH 版本可见；② 配置便携保存、重开不丢；③ 命令执行正常显示 stdout/stderr，返回会话 id；④ Git 视图可查到该次 SSH 会话及其绑定的固件指纹；⑤ 上传下载均成功并显示字节数，切回串口不中断串口会话 | 若找不到密钥、host key 拒绝或输出挤压下方 SFTP 区域，请把界面提示与布局现象贴给我 |
+| **G21** | **实时解析、离线回放与原生波形（H5）**：① 在串口接收区点「实时解析 / 波形」，发几条 `TICK 1 temp=25.4C` 或十六进制帧；② 关掉串口会话后点「日志列表」或 Git 会话列表里的「回放 / 波形」；③ 切解析器与校验和，勾选「仅异常帧」或输入关键字过滤，并点「导出」选 CSV/TXT/BIN | ① 浮层实时提取数值通道并在 `<canvas>` 绘制波形，切换图例不丢帧；② 离线回放显示固件指纹、时长与 ok/err 汇总，帧内容与实时解析一致；③ 搜索过滤、仅看异常帧与导出 CSV/TXT/BIN 均能正常写盘并显示路径与字节数 | 若实时切解析器报错不明确、波形缩放溢出画布或导出路径未提示成功，请贴出截图或状态文本 |
+| **G22** | **`.embproj` 便携工程（H6）**：在参数区底部填写路径或留空点「保存工程」，更改波特率/仓库/SSH 配置后再点「加载工程」 | 状态栏提示保存路径（默认 `embhub-data/default.embproj`）；加载后串口参数、Git 仓库、解析器与 SSH 配置列表自动回填；串口运行中加载工程不破坏已打开的端口参数 | 若保存后重新加载参数未同步、或报非法配置字段错误，请把 `.embproj` 文件内容贴给我 |
 
 > **G3 与 G5 的前提是对端真的在工作**。你之前那次"收不到数据"最终查出来是**板子供电不足**（USB-TTL 只给 TX/RX/GND 时电流不够，板子起不来）——先确认板子上电（LED 亮）。
 > **发送请只发给你的板子**：本机 COM3–COM12 多是蓝牙虚拟口，往未知设备写字节可能有真实副作用（复位设备、进 bootloader 等），我们不碰。
@@ -154,7 +188,7 @@ cd "C:\Users\24928\Documents\deepseek-harness\Integrated Tool"
 3. **`chip` / `probe_id` 显示「取不到」是设计如此**：它们依赖调试器（probe-rs），属 Phase 7；当前会明确打印原因而不是留空。
 4. **界面只保留最近 256 KiB 的显示内容**：高流量下旧内容会滚掉。**只影响上屏**，落盘与 RX/TX 计数不受影响（界面里有明示）。
 5. **`target\tmp` 下有一些 0 字节残留目录**（测试与独立校验留下的），已被 `.gitignore` 覆盖，`cargo clean` 可清。
-6. **还没有的能力**（都在计划内、尚未开工）：时间戳显示开关、数据位/校验位/停止位/流控的界面配置、定时发送、保存日志到文件、同端口互斥、`.embproj` 工程文件、波形、SSH / Git。
+6. **尚未启动的能力**（属 Phase 7 硬件烧录调试集成）：编排 `probe-rs` / `openocd` / `esptool` 完成真实 `chip` / `probe_id` 采集与一键烧录。
 
 
 ---
@@ -165,8 +199,8 @@ cd "C:\Users\24928\Documents\deepseek-harness\Integrated Tool"
 - **真机发送未验证**：实现者正确拒绝向本机未知串口设备（COM3–COM12 多为蓝牙虚拟口）写入——那可能有真实副作用。`send` 的成功路径由 F1（回环端到端）+ 记录型 sink 单测覆盖；**发给真实设备只有 G5 能证明**。
 - **未独立复现**：某条失败路径（把 `TMP` 指向普通文件使会话目录不可建 → 期望 exit 1）。我复现的是"坏参数 → exit 1"。
 - **未采集真实 `chip` / `probe_id`**（Phase 7）。
-- **未做 SSH / SFTP / Git / 波形**（Phase 4/5/3 未开工）。
-- 所有增量都在**同一台机器**上验证，跨平台（Linux/macOS）未验证。
+- **未做 Phase 7 硬件烧录器集成**（`probe-rs` / `openocd`）。
+- 本次构建与测试全部在同一台 Windows 主机验证，Linux / macOS 跨平台真机未实测。
 
 ---
 
@@ -179,7 +213,7 @@ cd "C:\Users\24928\Documents\deepseek-harness\Integrated Tool"
 | C3 里 `logged_bytes` **小于** 67108864 | 「显示可丢、落盘不可丢」不成立 ⇒ **增量 C1 的结论作废** |
 | C2 里 `display_bytes_emitted + display_bytes_dropped ≠ 67108864` | 背压记账不自洽 ⇒ C1 存疑 |
 | D1 两个哈希**不一致** | 自实现 SHA-256 有问题 ⇒ **增量 B1 的结论作废** |
-| B1/B2/B6 的 passed 数**少于** 63 / 27 / 8 | 有测试被删除或改名 ⇒ 要求我给出差集说明 |
+| B1/B2/B6 的 passed 数**少于** 119 / 43 / 36 | 有测试被删除或改名 ⇒ 要求我给出差集说明 |
 | E1 非空 | 引入了新 crate（沙箱下本不该发生） |
 | E2 里出现 tauri | 分层铁律被破坏 |
 | A2 会话头版本**不是** 2 | 日志格式升级没生效 ⇒ B2 存疑 |

@@ -410,18 +410,18 @@ check("**最后一个可见区域**：即使它是可关的，也必须拒绝并
 });
 
 console.log("== 8. H2：功能区侧边栏 / 每功能区域树 / 按功能持久化 ==");
-check("三个功能区与各自的区域树一一对应（串口=四区；SSH/Git 各自只有一个占位区）", () => {
+check("三个功能区与各自的区域树一一对应（串口=四区；SSH=三区；Git=三区）", () => {
   assert(L.FUNCTION_ORDER.join(",") === "serial,ssh,git", "功能区顺序：" + L.FUNCTION_ORDER.join(","));
   const serial = L.functionRegions("serial");
   assert(serial[0] === L.SIDEBAR_ID, "侧边栏必须是每个功能里的第一个区域：" + serial.join(","));
   for (const id of L.REGION_ORDER) {
     assert(serial.indexOf(id) > 0, "串口助手必须有区域 " + id + "：" + serial.join(","));
   }
-  for (const fn of ["ssh", "git"]) {
-    const regs = L.functionRegions(fn);
-    assert(regs.length === 2, fn + " 应当只有「侧边栏 + 一个占位区」：" + regs.join(","));
-    assert(regs[0] === L.SIDEBAR_ID && regs[1] === fn, fn + " 的区域树应是 [sidebar, " + fn + "]：" + regs.join(","));
-  }
+  const sshRegs = L.functionRegions("ssh");
+  assert(sshRegs.join(",") === "sidebar,ssh_conn,ssh_exec,ssh_sftp", "ssh 区域树应为 [sidebar, ssh_conn, ssh_exec, ssh_sftp]：" + sshRegs.join(","));
+
+  const gitRegs = L.functionRegions("git");
+  assert(gitRegs.join(",") === "sidebar,git_status,git_commits,git_diff", "git 区域树应为 [sidebar, git_status, git_commits, git_diff]：" + gitRegs.join(","));
 });
 
 check("侧边栏本身是布局树里的区域：不可关闭、有自己的最小宽度、参与求解", () => {
@@ -444,16 +444,97 @@ check("侧边栏本身是布局树里的区域：不可关闭、有自己的最�
   );
 });
 
-check("占位视图（SSH/Git）：唯一区域铺满主体，且不会被判低于最小值", () => {
-  for (const fn of ["ssh", "git"]) {
-    const tree = L.FUNCTIONS[fn].tree;
-    const solved = L.solve({ tree: tree, size: BIG });
-    assert(solved.rects[fn] !== undefined, fn + " 占位区域必须有矩形");
-    assert(solved.rects[fn].w >= L.REGIONS[fn].minW, fn + " 占位区域不得低于最小值");
-    assertClose(solved.rects[fn].w, BIG.width - L.REGIONS[L.SIDEBAR_ID].minW - 8, 0.5, fn + " 占位区域应铺满主体");
-    assertClose(solved.rects[fn].h, BIG.height, 0.5, fn + " 占位区域应铺满整高");
-    assert(Object.keys(solved.rects).length === 2, fn + " 视图里只应有两个区域：" + Object.keys(solved.rects).join(","));
+check("H4 SSH 视图：非占位、三区齐备、无重叠且 ≥ 最小值", () => {
+  assert(L.FUNCTIONS.ssh.planned === false, "SSH 视图在 H4 后不再是占位");
+  const solved = L.solve({ tree: L.FUNCTIONS.ssh.tree, size: BIG });
+  assert(Object.keys(solved.rects).length === 4, "SSH 视图应有 4 个可见区域");
+  for (const id of ["sidebar", "ssh_conn", "ssh_exec", "ssh_sftp"]) {
+    const r = solved.rects[id];
+    const def = L.REGIONS[id];
+    assert(r !== undefined, "缺少区域矩形: " + id);
+    assert(r.w >= def.minW - 1e-6 && r.h >= def.minH - 1e-6, id + " 低于最小值");
   }
+  assertClose(solved.rects.ssh_conn.w, L.REGIONS.ssh_conn.minW, 0.5, "左列 weight=0 保持最小宽");
+  assertClose(
+    solved.rects.sidebar.w + 8 + solved.rects.ssh_conn.w + 8 + solved.rects.ssh_exec.w,
+    BIG.width,
+    0.5,
+    "三列 + 两间隙应铺满总宽"
+  );
+  assertClose(
+    solved.rects.ssh_exec.h + 8 + solved.rects.ssh_sftp.h,
+    BIG.height,
+    0.5,
+    "右列两行 + 间隙应铺满总高"
+  );
+});
+
+check("H4 SSH 视图：关闭 SFTP 区域后，命令执行区塌缩拿满右列", () => {
+  const r = L.solve({ tree: L.FUNCTIONS.ssh.tree, size: BIG, visible: { ssh_sftp: false } });
+  assert(r.rects.ssh_sftp === undefined, "关闭后不应产出矩形");
+  assertClose(r.rects.ssh_exec.h, BIG.height, 1e-6, "ssh_exec 应吸收空间拿满右列");
+  assert(r.collapsed.indexOf("ssh-row-exec") >= 0, "应记录右列塌缩");
+});
+
+check("H4 SSH 视图：分隔条拖拽空间守恒且双侧 clamp", () => {
+  const tree = L.FUNCTIONS.ssh.tree;
+  const before = L.solve({ tree: tree, size: BIG });
+  const res = L.resizePair({ tree: tree, size: BIG, splitNodeId: "ssh-root", index: 0, deltaPx: 80 });
+  const after = L.solve({ tree: tree, size: BIG, sizes: res.sizes });
+  assertClose(res.applied, 80, 1e-6);
+  assertClose(after.tracks["ssh-root"].sizes[0], before.tracks["ssh-root"].sizes[0] + 80, 1e-6);
+  assertClose(after.tracks["ssh-root"].sizes[1], before.tracks["ssh-root"].sizes[1] - 80, 1e-6);
+
+  const clamped = L.resizePair({ tree: tree, size: BIG, splitNodeId: "ssh-right", index: 0, deltaPx: 99999 });
+  assert(clamped.clamped === true, "拖到极限必须被 clamp");
+  const afterClamp = L.solve({ tree: tree, size: BIG, sizes: clamped.sizes });
+  assert(afterClamp.rects.ssh_sftp.h >= L.REGIONS.ssh_sftp.minH - 1e-6, "ssh_sftp 不得被压穿");
+});
+
+check("H3 Git 视图：非占位、三区齐备、无重叠且 ≥ 最小值", () => {
+  assert(L.FUNCTIONS.git.planned === false, "Git 视图在 H3 后不再是占位");
+  const solved = L.solve({ tree: L.FUNCTIONS.git.tree, size: BIG });
+  assert(Object.keys(solved.rects).length === 4, "Git 视图应有 4 个可见区域");
+  for (const id of ["sidebar", "git_status", "git_commits", "git_diff"]) {
+    const r = solved.rects[id];
+    const def = L.REGIONS[id];
+    assert(r !== undefined, "缺少区域矩形: " + id);
+    assert(r.w >= def.minW - 1e-6 && r.h >= def.minH - 1e-6, id + " 低于最小值");
+  }
+  assertClose(
+    solved.rects.sidebar.w + 8 + solved.rects.git_status.w + 8 + solved.rects.git_diff.w,
+    BIG.width,
+    0.5,
+    "三列 + 两间隙应铺满总宽"
+  );
+  assertClose(
+    solved.rects.git_commits.h + 8 + solved.rects.git_diff.h,
+    BIG.height,
+    0.5,
+    "右列两行 + 间隙应铺满总高"
+  );
+});
+
+check("H3 Git 视图：关闭提交历史后，提交 Diff 塌缩拿满右列", () => {
+  const r = L.solve({ tree: L.FUNCTIONS.git.tree, size: BIG, visible: { git_commits: false } });
+  assert(r.rects.git_commits === undefined, "关闭后不应产出矩形");
+  assertClose(r.rects.git_diff.h, BIG.height, 1e-6, "git_diff 应吸收空间拿满右列");
+  assert(r.collapsed.indexOf("git-row-diff") >= 0, "应记录右列塌缩");
+});
+
+check("H3 Git 视图：分隔条拖拽空间守恒且双侧 clamp", () => {
+  const tree = L.FUNCTIONS.git.tree;
+  const before = L.solve({ tree: tree, size: BIG });
+  const res = L.resizePair({ tree: tree, size: BIG, splitNodeId: "git-root", index: 0, deltaPx: 90 });
+  const after = L.solve({ tree: tree, size: BIG, sizes: res.sizes });
+  assertClose(res.applied, 90, 1e-6);
+  assertClose(after.tracks["git-root"].sizes[0], before.tracks["git-root"].sizes[0] + 90, 1e-6);
+  assertClose(after.tracks["git-root"].sizes[1], before.tracks["git-root"].sizes[1] - 90, 1e-6);
+
+  const clamped = L.resizePair({ tree: tree, size: BIG, splitNodeId: "git-right", index: 0, deltaPx: 99999 });
+  assert(clamped.clamped === true, "拖到极限必须被 clamp");
+  const afterClamp = L.solve({ tree: tree, size: BIG, sizes: clamped.sizes });
+  assert(afterClamp.rects.git_diff.h >= L.REGIONS.git_diff.minH - 1e-6, "git_diff 不得被压穿");
 });
 
 check("默认工作区：三个功能各自独立、旧格式整块当串口助手的布局读回", () => {

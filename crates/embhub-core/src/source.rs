@@ -16,7 +16,7 @@
 //! 与 [`SyntheticSink`]（回环：写进去的字节被同一个 [`SyntheticSource`] 读回，
 //! 让「能发」在没有硬件时也能端到端验证）。
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -560,9 +560,91 @@ fn build_serial_builder(
         .flow_control(settings.flow_control))
 }
 
+static CLAIMED_PORTS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn claimed_ports() -> &'static Mutex<HashSet<String>> {
+    CLAIMED_PORTS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// 规范化物理串口名用于同口互斥判定（如去 `\\.\` 前缀，Windows 忽略大小写）。
+pub fn normalize_port_name(port_name: &str) -> String {
+    let mut s = port_name.trim();
+    loop {
+        if let Some(rest) = s.strip_prefix("\\\\.\\") {
+            s = rest;
+        } else if let Some(rest) = s.strip_prefix("\\\\?\\") {
+            s = rest;
+        } else {
+            break;
+        }
+    }
+    let s = s.trim();
+    #[cfg(windows)]
+    {
+        s.to_ascii_uppercase()
+    }
+    #[cfg(not(windows))]
+    {
+        s.to_string()
+    }
+}
+
+/// 物理串口占用租约：持有期间阻止同一进程内的第二个会话打开同一物理端口；`Drop` 自动归还。
+#[derive(Debug)]
+pub struct PortLease {
+    canonical: String,
+}
+
+impl PortLease {
+    /// 返回规范化后的端口键名。
+    pub fn canonical_name(&self) -> &str {
+        &self.canonical
+    }
+}
+
+impl Drop for PortLease {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = claimed_ports().lock() {
+            guard.remove(&self.canonical);
+        }
+    }
+}
+
+/// 尝试声明物理串口的独占租约（SPEC 3.4：同一物理端口不得被两个 Session 同时持有）。
+pub fn try_claim_port(port_name: &str) -> Result<PortLease, SourceError> {
+    let canonical = normalize_port_name(port_name);
+    if canonical.is_empty() {
+        return Err(SourceError::Fatal("串口名称不能为空".to_string()));
+    }
+    let mut guard = claimed_ports()
+        .lock()
+        .map_err(|_| SourceError::Fatal("端口互斥锁损坏".to_string()))?;
+    if guard.contains(&canonical) {
+        return Err(SourceError::Fatal(format!(
+            "物理端口 `{}` ({canonical}) 已被另一个活跃会话占用，拒绝重复打开（同口互斥）",
+            port_name.trim()
+        )));
+    }
+    guard.insert(canonical.clone());
+    Ok(PortLease { canonical })
+}
+
+/// 查询某个物理串口当前是否已被活跃会话占用。
+pub fn is_port_claimed(port_name: &str) -> bool {
+    let canonical = normalize_port_name(port_name);
+    if canonical.is_empty() {
+        return false;
+    }
+    claimed_ports()
+        .lock()
+        .map(|g| g.contains(&canonical))
+        .unwrap_or(false)
+}
+
 /// 串口 `ByteSource`。读超时返回 `len == 0`；其余 I/O 错误视为致命断开。
 pub struct SerialSource {
     port: Option<Box<dyn serialport::SerialPort>>,
+    lease: Option<PortLease>,
 }
 
 impl SerialSource {
@@ -573,10 +655,14 @@ impl SerialSource {
 
     /// 用指定帧格式打开：数据位/校验/停止位/流控都**真正应用**到 serialport builder。
     pub fn open_with_frame(cfg: &SerialConfig, frame: &SerialFrame) -> Result<Self, SourceError> {
+        let lease = try_claim_port(&cfg.port_name)?;
         let port = build_serial_builder(cfg, frame)?.open().map_err(|e| {
             SourceError::Fatal(format!("打开 {} 失败: {e}", cfg.describe_with(frame)))
         })?;
-        Ok(Self { port: Some(port) })
+        Ok(Self {
+            port: Some(port),
+            lease: Some(lease),
+        })
     }
 
     /// 取一个**写入句柄**，与读句柄共享同一个物理端口（`serialport::SerialPort::try_clone`）。
@@ -588,7 +674,10 @@ impl SerialSource {
         let cloned = port
             .try_clone()
             .map_err(|e| SourceError::Fatal(format!("克隆串口写句柄失败: {e}")))?;
-        Ok(SerialSink { port: Some(cloned) })
+        Ok(SerialSink {
+            port: Some(cloned),
+            lease: None,
+        })
     }
 }
 
@@ -613,8 +702,9 @@ impl ByteSource for SerialSource {
     }
 
     fn close(&mut self) {
-        // 幂等：重复 close 只是空操作。drop 即释放串口句柄。
+        // 幂等：先 drop 句柄再释放租约，确保另一会话在重新打开前系统已释放端口。
         self.port = None;
+        self.lease = None;
     }
 }
 
@@ -622,6 +712,7 @@ impl ByteSource for SerialSource {
 /// 或 [`SerialSink::open`]（只要写、不需要读）得到。
 pub struct SerialSink {
     port: Option<Box<dyn serialport::SerialPort>>,
+    lease: Option<PortLease>,
 }
 
 impl SerialSink {
@@ -632,15 +723,20 @@ impl SerialSink {
 
     /// 用指定帧格式打开（与读句柄同一套校验与参数应用）。
     pub fn open_with_frame(cfg: &SerialConfig, frame: &SerialFrame) -> Result<Self, SourceError> {
+        let lease = try_claim_port(&cfg.port_name)?;
         let port = build_serial_builder(cfg, frame)?.open().map_err(|e| {
             SourceError::Fatal(format!("打开 {} 失败: {e}", cfg.describe_with(frame)))
         })?;
-        Ok(Self { port: Some(port) })
+        Ok(Self {
+            port: Some(port),
+            lease: Some(lease),
+        })
     }
 
     /// 幂等关闭：之后写返回 `Err(SourceError::Closed)`，不 panic。
     pub fn close(&mut self) {
         self.port = None;
+        self.lease = None;
     }
 }
 
@@ -1083,9 +1179,50 @@ mod tests {
         };
         assert!(SerialSink::open(&cfg).is_err());
         // 关掉的 sink 再写：明确报 Closed，不 panic。
-        let mut sink = SerialSink { port: None };
+        let mut sink = SerialSink {
+            port: None,
+            lease: None,
+        };
         assert_eq!(sink.write_all(b"x"), Err(SourceError::Closed));
         assert_eq!(sink.flush(), Err(SourceError::Closed));
         sink.close();
+    }
+
+    #[test]
+    fn port_lease_prevents_concurrent_double_claim_and_normalizes_windows_names() {
+        let _lease = try_claim_port(r"\\.\com41").unwrap();
+        assert!(is_port_claimed("COM41"));
+        assert!(is_port_claimed("  com41 "));
+        let dup = try_claim_port("COM41").unwrap_err();
+        assert!(
+            matches!(dup, SourceError::Fatal(ref msg) if msg.contains("同口互斥")),
+            "重复打开同一物理端口必须被互斥拒绝: {dup:?}"
+        );
+    }
+
+    #[test]
+    fn port_lease_releases_on_drop_and_allows_reclaim() {
+        {
+            let lease = try_claim_port("EMBHUB_LEASE_PORT_91").unwrap();
+            assert_eq!(lease.canonical_name(), "EMBHUB_LEASE_PORT_91");
+            assert!(is_port_claimed("EMBHUB_LEASE_PORT_91"));
+        }
+        assert!(!is_port_claimed("EMBHUB_LEASE_PORT_91"));
+        let _reclaimed = try_claim_port("EMBHUB_LEASE_PORT_91").unwrap();
+    }
+
+    #[test]
+    fn serial_open_rejects_already_claimed_port_before_touching_os() {
+        let _lease = try_claim_port("EMBHUB_VIRTUAL_PORT_99").unwrap();
+        let cfg = SerialConfig {
+            port_name: r"\\.\embhub_virtual_port_99".to_string(),
+            baud: 115_200,
+            read_timeout_ms: 50,
+        };
+        let err = SerialSource::open(&cfg).err().unwrap();
+        assert!(
+            matches!(err, SourceError::Fatal(ref msg) if msg.contains("同口互斥")),
+            "应在调用 OS open 前先因同口互斥被拒: {err:?}"
+        );
     }
 }

@@ -9,6 +9,10 @@
 //!   embhub-cli loopback --bytes N [--chunk K] [--display-capacity C]
 //!   embhub-cli send --port <p> --data <hex:AA55FF|text:hello> [--append none|cr|lf|crlf] [--repeat N]
 //!   embhub-cli sessions --root <dir> [--json]
+//!   embhub-cli git <state|log|diff> --repo <dir> [--limit N] [--rev <hash>] [--json]
+//!   embhub-cli ssh <check|exec|upload|download> ... [--json]
+//!   embhub-cli replay --root <dir> --session <id> [--parser <kind>] [--export-csv <path>] [--json]
+//!   embhub-cli project <init|inspect|validate> --file <path.embproj> [--name <n>] [--port <p>] [--baud <b>] [--json]
 //!
 //! `selftest` 是 Phase 1「零丢失」闭环的无硬件自证：合成源注入 → LogStore 落盘
 //! → `open_replay` 读回，打印「注入 / 落盘 / 回放读回」三个计数并逐字节比对；
@@ -43,10 +47,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use embhub_core::fingerprint::{self, Field};
 use embhub_core::{
-    ByteSink, ByteSource, Chunk, DisplayBatch, FingerprintSection, FirmwareFingerprint, LogStore,
-    Pipeline, PipelineConfig, SerialConfig, SerialSink, Session, SessionId, SessionList,
-    SessionMeta, SourceError, StopReason, SyntheticConfig, SyntheticSource, DEFAULT_BATCH_BYTES,
-    DEFAULT_BATCH_TIMEOUT_MS, DEFAULT_DISPLAY_CAPACITY, RECORD_HEADER_LEN,
+    git, ssh, ByteSink, ByteSource, Chunk, CommitDiff, CommitEntry, DisplayBatch,
+    FingerprintSection, FirmwareFingerprint, HostKeyPolicy, LogStore, Pipeline, PipelineConfig,
+    RepoState, SerialConfig, SerialSink, Session, SessionId, SessionList, SessionMeta, SourceError,
+    SshExecResult, SshProfile, SshToolchainStatus, SshTransferResult, StopReason, SyntheticConfig,
+    SyntheticSource, TransferDirection, DEFAULT_BATCH_BYTES, DEFAULT_BATCH_TIMEOUT_MS,
+    DEFAULT_CONNECT_TIMEOUT_SECS, DEFAULT_DISPLAY_CAPACITY, DEFAULT_EXEC_TIMEOUT_MS,
+    DEFAULT_LOG_LIMIT, DEFAULT_SSH_PORT, DEFAULT_TRANSFER_TIMEOUT_MS, RECORD_HEADER_LEN,
 };
 
 /// `selftest` 默认注入量：64 MiB（SPEC 3.3 的默认分片大小）。
@@ -75,9 +82,13 @@ fn main() -> ExitCode {
         "loopback" => cmd_loopback(&args),
         "send" => cmd_send(&args),
         "sessions" => cmd_sessions(&args),
+        "git" => cmd_git(&args),
+        "ssh" => cmd_ssh(&args),
+        "replay" => cmd_replay(&args),
+        "project" => cmd_project(&args),
         other => {
             eprintln!(
-                "未知子命令: {other}（可用: list | read | selftest | fingerprint | stream | loopback | send | sessions）"
+                "未知子命令: {other}（可用: list | read | selftest | fingerprint | stream | loopback | send | sessions | git | ssh | replay | project）"
             );
             ExitCode::FAILURE
         }
@@ -291,6 +302,606 @@ fn cmd_sessions(args: &[String]) -> ExitCode {
         println!("{}", sessions_human(&list));
     }
     ExitCode::SUCCESS
+}
+
+fn format_repo_state(st: &RepoState) -> String {
+    let mut out = Vec::new();
+    out.push("== embhub git state ==".to_string());
+    out.push(format!("仓库根    : {}", st.repo_root));
+    out.push(format!(
+        "分支      : {}",
+        if st.detached {
+            "(detached HEAD)".to_string()
+        } else {
+            st.branch.clone().unwrap_or_else(|| "未知".to_string())
+        }
+    ));
+    out.push(format!(
+        "HEAD      : {}",
+        st.head
+            .as_deref()
+            .or(st.head_note.as_deref())
+            .unwrap_or("未知")
+    ));
+    out.push(format!(
+        "工作区    : {}",
+        if st.dirty { "dirty" } else { "clean" }
+    ));
+    if !st.changed_files.is_empty() {
+        out.push(format!("变更文件  : {} 个", st.changed_files.len()));
+        for f in &st.changed_files {
+            out.push(format!("  {} {}", f.status, f.path));
+        }
+    }
+    out.join("\n")
+}
+
+fn format_commit_log(entries: &[CommitEntry]) -> String {
+    let mut out = Vec::new();
+    out.push(format!("== embhub git log（{} 条）==", entries.len()));
+    if entries.is_empty() {
+        out.push("没有提交记录".to_string());
+        return out.join("\n");
+    }
+    for e in entries {
+        out.push(format!(
+            "{}  {}  {}  {}",
+            e.short_hash, e.date_iso, e.author, e.subject
+        ));
+    }
+    out.join("\n")
+}
+
+fn format_commit_diff(d: &CommitDiff) -> String {
+    let mut out = Vec::new();
+    out.push(format!("commit {}", d.hash));
+    out.push(format!("Author: {}", d.author));
+    out.push(format!("Date  : {}", d.date_iso));
+    out.push(String::new());
+    out.push(format!("    {}", d.subject));
+    if !d.body.is_empty() {
+        out.push(String::new());
+        for line in d.body.lines() {
+            out.push(format!("    {line}"));
+        }
+    }
+    if !d.stat.is_empty() {
+        out.push(String::new());
+        out.push(d.stat.clone());
+    }
+    if !d.diff.is_empty() {
+        out.push(String::new());
+        out.push(d.diff.clone());
+    }
+    if d.truncated {
+        out.push(format!(
+            "\n[提示: diff 总计 {} 字节，已按上限截断]",
+            d.total_diff_bytes
+        ));
+    }
+    out.join("\n")
+}
+
+fn run_git_cli(args: &[String]) -> Result<String, String> {
+    let usage =
+        "用法: embhub-cli git <state|log|diff> --repo <dir> [--limit N] [--rev <hash>] [--json]";
+    let sub = args.get(1).map(String::as_str).unwrap_or("");
+    if !matches!(sub, "state" | "log" | "diff") {
+        return Err(format!("未知或缺少 git 子命令 {sub:?}\n{usage}"));
+    }
+    let repo = arg_value(args, "--repo").ok_or_else(|| format!("缺少 --repo\n{usage}"))?;
+    let as_json = args.iter().any(|a| a == "--json");
+
+    match sub {
+        "state" => {
+            let st = git::repo_state(Path::new(&repo)).map_err(|e| e.to_string())?;
+            if as_json {
+                serde_json::to_string_pretty(&st).map_err(|e| format!("序列化失败: {e}"))
+            } else {
+                Ok(format_repo_state(&st))
+            }
+        }
+        "log" => {
+            let limit = match arg_value(args, "--limit") {
+                Some(raw) => {
+                    let n: usize = raw
+                        .parse()
+                        .map_err(|_| format!("--limit 必须是正整数: {raw:?}"))?;
+                    if n == 0 {
+                        return Err("--limit 必须 >= 1".to_string());
+                    }
+                    n
+                }
+                None => DEFAULT_LOG_LIMIT,
+            };
+            let entries = git::commit_log(Path::new(&repo), limit).map_err(|e| e.to_string())?;
+            if as_json {
+                serde_json::to_string_pretty(&entries).map_err(|e| format!("序列化失败: {e}"))
+            } else {
+                Ok(format_commit_log(&entries))
+            }
+        }
+        "diff" => {
+            let rev = arg_value(args, "--rev").ok_or_else(|| format!("缺少 --rev\n{usage}"))?;
+            let diff = git::commit_diff(Path::new(&repo), &rev).map_err(|e| e.to_string())?;
+            if as_json {
+                serde_json::to_string_pretty(&diff).map_err(|e| format!("序列化失败: {e}"))
+            } else {
+                Ok(format_commit_diff(&diff))
+            }
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// `git <state|log|diff> --repo <dir> [--limit N] [--rev <hash>] [--json]`。
+fn cmd_git(args: &[String]) -> ExitCode {
+    match run_git_cli(args) {
+        Ok(out) => {
+            println!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn parse_ssh_profile_args(args: &[String], usage: &str) -> Result<SshProfile, String> {
+    let host = arg_value(args, "--host").ok_or_else(|| format!("缺少 --host\n{usage}"))?;
+    let port = match arg_value(args, "--port") {
+        Some(raw) => {
+            let p: u16 = raw
+                .parse()
+                .map_err(|_| format!("--port 必须是 1..=65535 的整数: {raw:?}"))?;
+            if p == 0 {
+                return Err("--port 必须 >= 1".to_string());
+            }
+            p
+        }
+        None => DEFAULT_SSH_PORT,
+    };
+    let user = arg_value(args, "--user").unwrap_or_default();
+    let identity_file = arg_value(args, "--key");
+    let known_hosts_file = arg_value(args, "--known-hosts");
+    let host_key_policy = match arg_value(args, "--policy").as_deref() {
+        None | Some("accept-new") => HostKeyPolicy::AcceptNew,
+        Some("strict") => HostKeyPolicy::Strict,
+        Some(other) => {
+            return Err(format!(
+                "--policy 只能是 accept-new | strict（实际 {other:?}）"
+            ))
+        }
+    };
+    let profile = SshProfile {
+        name: "cli".to_string(),
+        host,
+        port,
+        user,
+        identity_file,
+        known_hosts_file,
+        host_key_policy,
+        connect_timeout_secs: DEFAULT_CONNECT_TIMEOUT_SECS,
+        repo_path: arg_value(args, "--repo"),
+        bin_path: arg_value(args, "--bin"),
+    };
+    ssh::validate_profile(&profile).map_err(|e| e.to_string())?;
+    Ok(profile)
+}
+
+fn parse_timeout_ms_arg(args: &[String], default_ms: u64) -> Result<u64, String> {
+    match arg_value(args, "--timeout-ms") {
+        Some(raw) => {
+            let n: u64 = raw
+                .parse()
+                .map_err(|_| format!("--timeout-ms 必须是正整数: {raw:?}"))?;
+            if n == 0 {
+                return Err("--timeout-ms 必须 >= 1".to_string());
+            }
+            Ok(n)
+        }
+        None => Ok(default_ms),
+    }
+}
+
+fn format_ssh_toolchain(st: &SshToolchainStatus) -> String {
+    let mut out = Vec::new();
+    out.push("== embhub ssh toolchain ==".to_string());
+    out.push(format!(
+        "ssh : {} ({})",
+        if st.ssh_available {
+            "可用"
+        } else {
+            "不可用"
+        },
+        st.ssh_version.as_deref().unwrap_or("无版本信息")
+    ));
+    out.push(format!(
+        "scp : {}",
+        if st.scp_available {
+            "可用"
+        } else {
+            "不可用"
+        }
+    ));
+    if let Some(note) = &st.note {
+        out.push(format!("备注: {note}"));
+    }
+    out.join("\n")
+}
+
+fn format_ssh_exec(res: &SshExecResult) -> String {
+    let mut out = Vec::new();
+    out.push(format!("== embhub ssh exec ({}) ==", res.target));
+    out.push(format!("command   : {}", res.command));
+    out.push(format!(
+        "exit_code : {}",
+        res.exit_code
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| "none".to_string())
+    ));
+    out.push(format!("duration  : {} ms", res.duration_ms));
+    if let Some(sid) = &res.logged_session_id {
+        out.push(format!("session   : {sid}"));
+    }
+    if let Some(note) = &res.log_note {
+        out.push(format!("log_note  : {note}"));
+    }
+    if !res.stdout.is_empty() {
+        out.push("--- stdout ---".to_string());
+        out.push(res.stdout.trim_end_matches(['\r', '\n']).to_string());
+    }
+    if !res.stderr.is_empty() {
+        out.push("--- stderr ---".to_string());
+        out.push(res.stderr.trim_end_matches(['\r', '\n']).to_string());
+    }
+    out.join("\n")
+}
+
+fn format_ssh_transfer(res: &SshTransferResult) -> String {
+    format!(
+        "== embhub ssh transfer ==\ntarget : {}\nlocal  : {}\nremote : {}\ndetail : {}",
+        res.target, res.local_path, res.remote_path, res.detail
+    )
+}
+
+fn run_ssh_cli(args: &[String]) -> Result<String, String> {
+    let usage = "用法:\n  embhub-cli ssh check [--json]\n  embhub-cli ssh exec --host <h> [--port 22] [--user <u>] [--key <file>] [--policy accept-new|strict] [--timeout-ms N] [--repo <dir> [--bin <file>]] [--sessions-root <dir>] --cmd <command> [--json]\n  embhub-cli ssh <upload|download> --host <h> [--port 22] [--user <u>] [--key <file>] [--policy accept-new|strict] [--timeout-ms N] --local <path> --remote <path> [--json]";
+    let sub = args.get(1).map(String::as_str).unwrap_or("");
+    let as_json = args.iter().any(|a| a == "--json");
+
+    match sub {
+        "check" => {
+            let st = ssh::probe_toolchain();
+            let text = if as_json {
+                serde_json::to_string_pretty(&st).map_err(|e| format!("序列化失败: {e}"))?
+            } else {
+                format_ssh_toolchain(&st)
+            };
+            if st.ssh_available {
+                Ok(text)
+            } else {
+                Err(format!("{text}\n未检测到可用的系统 ssh 命令"))
+            }
+        }
+        "exec" => {
+            let profile = parse_ssh_profile_args(args, usage)?;
+            let cmd = arg_value(args, "--cmd").ok_or_else(|| format!("缺少 --cmd\n{usage}"))?;
+            let timeout_ms = parse_timeout_ms_arg(args, DEFAULT_EXEC_TIMEOUT_MS)?;
+            let res = match arg_value(args, "--sessions-root") {
+                Some(root) => ssh::exec_and_log(&profile, &cmd, timeout_ms, Path::new(&root)),
+                None => ssh::exec(&profile, &cmd, timeout_ms),
+            }
+            .map_err(|e| e.to_string())?;
+            if as_json {
+                serde_json::to_string_pretty(&res).map_err(|e| format!("序列化失败: {e}"))
+            } else {
+                Ok(format_ssh_exec(&res))
+            }
+        }
+        "upload" | "download" => {
+            let profile = parse_ssh_profile_args(args, usage)?;
+            let local =
+                arg_value(args, "--local").ok_or_else(|| format!("缺少 --local\n{usage}"))?;
+            let remote =
+                arg_value(args, "--remote").ok_or_else(|| format!("缺少 --remote\n{usage}"))?;
+            let timeout_ms = parse_timeout_ms_arg(args, DEFAULT_TRANSFER_TIMEOUT_MS)?;
+            let dir = if sub == "upload" {
+                TransferDirection::Upload
+            } else {
+                TransferDirection::Download
+            };
+            let res = ssh::transfer(&profile, dir, Path::new(&local), &remote, timeout_ms)
+                .map_err(|e| e.to_string())?;
+            if as_json {
+                serde_json::to_string_pretty(&res).map_err(|e| format!("序列化失败: {e}"))
+            } else {
+                Ok(format_ssh_transfer(&res))
+            }
+        }
+        _ => Err(format!("未知或缺少 ssh 子命令 {sub:?}\n{usage}")),
+    }
+}
+
+/// `ssh <check|exec|upload|download> ... [--json]`。
+fn cmd_ssh(args: &[String]) -> ExitCode {
+    match run_ssh_cli(args) {
+        Ok(out) => {
+            println!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn format_replay_human(
+    report: &embhub_core::ReplayParseReport,
+    exports: &[(String, usize)],
+) -> String {
+    let mut out = Vec::new();
+    out.push("== embhub replay ==".to_string());
+    out.push(format!("会话 ID   : {}", report.session_id));
+    out.push(format!("格式版本  : v{}", report.header.format_version));
+    out.push(format!("起始墙上钟: {} ms", report.header.start_wall_ms));
+    out.push(format!("来源配置  : {}", report.header.source_config));
+    if let Some(fp) = &report.header.fingerprint.collected {
+        out.push(format!(
+            "固件指纹  : commit={} dirty={} bin_hash={}",
+            fp.commit.value().map(String::as_str).unwrap_or("-"),
+            fp.dirty
+                .value()
+                .map(|b| b.to_string())
+                .unwrap_or_else(|| "?".to_string()),
+            fp.bin_hash.value().map(String::as_str).unwrap_or("-")
+        ));
+    } else {
+        out.push(format!(
+            "固件指纹  : 未采集 ({})",
+            report
+                .header
+                .fingerprint
+                .not_collected
+                .as_deref()
+                .unwrap_or("无说明")
+        ));
+    }
+    out.push(format!("解析器    : {}", report.summary.parser));
+    out.push(format!(
+        "总字节/时长: {} B / {} ms",
+        report.summary.total_bytes, report.summary.duration_ms
+    ));
+    out.push(format!(
+        "帧统计    : 共 {} 帧（正常 {}，异常 {}）{}",
+        report.summary.total_frames,
+        report.summary.ok_frames,
+        report.summary.error_frames,
+        if report.truncated {
+            " [列表已截断]"
+        } else {
+            ""
+        }
+    ));
+    for (label, nbytes) in exports {
+        out.push(format!("已导出    : {label} ({nbytes} B)"));
+    }
+    for f in &report.frames {
+        let status = if f.ok { "OK" } else { "ERR" };
+        let wall_ms = report.frame_wall_ms(f);
+        let body = f.raw_text.as_deref().unwrap_or(&f.raw_hex);
+        let err = f.error.as_deref().unwrap_or("-");
+        out.push(format!(
+            "  [{:04}] wall={}ms t_mono={}us {} ({}) | {} | raw={}",
+            f.seq, wall_ms, f.t_mono, status, err, body, f.raw_hex
+        ));
+    }
+    out.join("\n")
+}
+
+fn run_replay_cli(args: &[String]) -> Result<String, String> {
+    let usage = "用法: embhub-cli replay --root <sessions 目录> --session <id> [--parser line_kv|delimited_hex|fixed_length|raw_hex] [--header <hex>] [--trailer <hex>] [--frame-len <N>] [--checksum none|sum8|xor8|crc16_modbus] [--limit <N>] [--export-bin <file>] [--export-txt <file>] [--export-csv <file>] [--json]";
+    let root = arg_value(args, "--root").ok_or_else(|| format!("缺少 --root\n{usage}"))?;
+    let session = arg_value(args, "--session").ok_or_else(|| format!("缺少 --session\n{usage}"))?;
+    if session.trim().is_empty() {
+        return Err(format!("--session 不能为空\n{usage}"));
+    }
+
+    let parser_kind = arg_value(args, "--parser").unwrap_or_else(|| "line_kv".to_string());
+    let header = arg_value(args, "--header");
+    let trailer = arg_value(args, "--trailer");
+    let frame_len = match arg_value(args, "--frame-len") {
+        Some(raw) => Some(
+            raw.parse::<usize>()
+                .map_err(|_| format!("--frame-len `{raw}` 不是合法整数"))?,
+        ),
+        None => None,
+    };
+    let checksum = arg_value(args, "--checksum");
+    let limit = match arg_value(args, "--limit") {
+        Some(raw) => {
+            let n = raw
+                .parse::<usize>()
+                .map_err(|_| format!("--limit `{raw}` 不是合法整数"))?;
+            if n == 0 {
+                return Err("--limit 必须大于 0".to_string());
+            }
+            Some(n)
+        }
+        None => Some(embhub_core::DEFAULT_REPLAY_FRAME_LIMIT),
+    };
+
+    let cfg = embhub_core::ParserConfig::from_parts(
+        &parser_kind,
+        header.as_deref(),
+        trailer.as_deref(),
+        frame_len,
+        checksum.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+
+    let root_path = std::path::Path::new(&root);
+    let report = embhub_core::replay_and_parse(root_path, &session, cfg.clone(), limit)
+        .map_err(|e| e.to_string())?;
+
+    let mut exports: Vec<(String, usize)> = Vec::new();
+    let export_specs = [
+        ("--export-bin", embhub_core::ExportFormat::Bin),
+        ("--export-txt", embhub_core::ExportFormat::Txt),
+        ("--export-csv", embhub_core::ExportFormat::Csv),
+    ];
+    for (flag, fmt) in export_specs {
+        if let Some(dest) = arg_value(args, flag) {
+            let n = embhub_core::export_replay(
+                root_path,
+                &session,
+                cfg.clone(),
+                fmt,
+                std::path::Path::new(&dest),
+            )
+            .map_err(|e| e.to_string())?;
+            exports.push((dest, n));
+        }
+    }
+
+    if args.iter().any(|a| a == "--json") {
+        let mut val = serde_json::to_value(&report).map_err(|e| format!("序列化失败: {e}"))?;
+        if let Some(obj) = val.as_object_mut() {
+            let export_items: Vec<serde_json::Value> = exports
+                .iter()
+                .map(|(path, bytes)| serde_json::json!({ "path": path, "bytes": bytes }))
+                .collect();
+            obj.insert(
+                "exports".to_string(),
+                serde_json::Value::Array(export_items),
+            );
+        }
+        serde_json::to_string_pretty(&val).map_err(|e| format!("序列化失败: {e}"))
+    } else {
+        Ok(format_replay_human(&report, &exports))
+    }
+}
+
+/// `replay --root <dir> --session <id> [...]`：离线重建并解析会话日志。
+fn cmd_replay(args: &[String]) -> ExitCode {
+    match run_replay_cli(args) {
+        Ok(out) => {
+            println!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn format_project_human(proj: &embhub_core::ProjectFile, path: &std::path::Path) -> String {
+    let mut out = Vec::new();
+    out.push("== embhub project (.embproj) ==".to_string());
+    out.push(format!("文件      : {}", path.display()));
+    out.push(format!("schema    : v{}", proj.schema_version));
+    out.push(format!("工程名    : {}", proj.name));
+    out.push(format!(
+        "串口预设  : port={} baud={} {}{}{}",
+        if proj.serial.port.is_empty() {
+            "(未指定)"
+        } else {
+            &proj.serial.port
+        },
+        proj.serial.baud,
+        proj.serial.data_bits,
+        proj.serial.parity,
+        proj.serial.stop_bits
+    ));
+    out.push(format!("解析器    : {}", proj.parser.label()));
+    out.push(format!(
+        "Git 仓库  : {}",
+        if proj.git_repo.is_empty() {
+            "(空)"
+        } else {
+            &proj.git_repo
+        }
+    ));
+    out.push(format!("SSH 配置  : {} 条", proj.ssh_profiles.len()));
+    out.join("\n")
+}
+
+fn run_project_cli(args: &[String]) -> Result<String, String> {
+    let usage = "用法: embhub-cli project <init|inspect|validate> --file <path.embproj> [--name <n>] [--port <p>] [--baud <b>] [--repo <dir>] [--bin <path>] [--json]";
+    let sub = args.get(1).map(String::as_str).unwrap_or("");
+    let file_str = arg_value(args, "--file").ok_or_else(|| format!("缺少 --file\n{usage}"))?;
+    if file_str.trim().is_empty() {
+        return Err(format!("--file 不能为空\n{usage}"));
+    }
+    let path = std::path::Path::new(&file_str);
+    let as_json = args.iter().any(|a| a == "--json");
+
+    match sub {
+        "init" => {
+            let mut proj = embhub_core::ProjectFile::default();
+            if let Some(name) = arg_value(args, "--name") {
+                proj.name = name;
+            } else if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                if !stem.trim().is_empty() {
+                    proj.name = stem.trim().to_string();
+                }
+            }
+            if let Some(port) = arg_value(args, "--port") {
+                proj.serial.port = port;
+            }
+            if let Some(baud_str) = arg_value(args, "--baud") {
+                proj.serial.baud = baud_str
+                    .parse::<u32>()
+                    .map_err(|_| format!("--baud `{baud_str}` 不是合法正整数"))?;
+            }
+            if let Some(repo) = arg_value(args, "--repo") {
+                proj.serial.repo_path = repo.clone();
+                proj.git_repo = repo;
+            }
+            if let Some(bin) = arg_value(args, "--bin") {
+                proj.serial.bin_path = bin;
+            }
+            embhub_core::save_project(path, &proj).map_err(|e| e.to_string())?;
+            if as_json {
+                serde_json::to_string_pretty(&proj).map_err(|e| format!("序列化失败: {e}"))
+            } else {
+                Ok(format_project_human(&proj, path))
+            }
+        }
+        "inspect" | "validate" => {
+            let proj = embhub_core::load_project(path).map_err(|e| e.to_string())?;
+            if as_json {
+                serde_json::to_string_pretty(&proj).map_err(|e| format!("序列化失败: {e}"))
+            } else if sub == "validate" {
+                Ok(format!(
+                    "OK: {} (v{}, name={})",
+                    path.display(),
+                    proj.schema_version,
+                    proj.name
+                ))
+            } else {
+                Ok(format_project_human(&proj, path))
+            }
+        }
+        _ => Err(format!("未知或缺少 project 子命令 {sub:?}\n{usage}")),
+    }
+}
+
+/// `project <init|inspect|validate> --file <path.embproj> [...]`。
+fn cmd_project(args: &[String]) -> ExitCode {
+    match run_project_cli(args) {
+        Ok(out) => {
+            println!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// 显示消费者怎么消费（用来演示背压：快 / 慢 / 干脆停住）。
@@ -2331,5 +2942,511 @@ mod tests {
             );
         }
         fs::remove_dir_all(&dir).ok();
+    }
+
+    // ---- git 只读子命令 + H3 双提交闭环（PLAN 第 217 行）-------------------
+
+    fn cli_git_ok(repo: &Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .output()
+            .expect("git must run in test");
+        assert!(
+            out.status.success(),
+            "git {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn git_cli_validates_arguments_and_rejects_missing_flags() {
+        let s = |a: &[&str]| a.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+        assert_eq!(cmd_git(&s(&["git"])), ExitCode::FAILURE);
+        assert_eq!(cmd_git(&s(&["git", "checkout"])), ExitCode::FAILURE);
+        assert_eq!(cmd_git(&s(&["git", "state"])), ExitCode::FAILURE);
+        assert_eq!(
+            cmd_git(&s(&["git", "log", "--repo", ".", "--limit", "0"])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_git(&s(&["git", "log", "--repo", ".", "--limit", "abc"])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_git(&s(&["git", "diff", "--repo", "."])),
+            ExitCode::FAILURE
+        );
+    }
+
+    #[test]
+    fn git_cli_formats_state_log_and_diff_as_text_and_json() {
+        let ws = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        let ws_str = ws.display().to_string();
+        let s = |a: &[&str]| a.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+
+        let st_json = run_git_cli(&s(&["git", "state", "--repo", &ws_str, "--json"])).unwrap();
+        let st_val: serde_json::Value = serde_json::from_str(&st_json).unwrap();
+        let head = st_val["head"].as_str().unwrap();
+        assert_eq!(head.len(), 40);
+
+        let log_json = run_git_cli(&s(&[
+            "git", "log", "--repo", &ws_str, "--limit", "3", "--json",
+        ]))
+        .unwrap();
+        let log_arr: serde_json::Value = serde_json::from_str(&log_json).unwrap();
+        assert!(!log_arr.as_array().unwrap().is_empty());
+
+        let diff_json = run_git_cli(&s(&[
+            "git", "diff", "--repo", &ws_str, "--rev", head, "--json",
+        ]))
+        .unwrap();
+        let diff_val: serde_json::Value = serde_json::from_str(&diff_json).unwrap();
+        assert_eq!(diff_val["hash"].as_str(), Some(head));
+
+        assert_eq!(
+            cmd_git(&s(&["git", "state", "--repo", &ws_str])),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(
+            cmd_git(&s(&["git", "log", "--repo", &ws_str, "--limit", "2"])),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(
+            cmd_git(&s(&["git", "diff", "--repo", &ws_str, "--rev", "HEAD"])),
+            ExitCode::SUCCESS
+        );
+    }
+
+    /// H3 闭环验收（PLAN 第 217 行的只读溯源闭环）：
+    /// 提交 A（带 buggy 代码与 fw-v1）跑出异常日志 → 提交 B（修复为 fixed 与 fw-v2）不再复现；
+    /// 从日志列表按 commit/bin_hash 定位回提交并拉取 diff，且仓库全程未被改动。
+    #[test]
+    fn h3_closed_loop_two_commits_and_two_sessions_trace_back_to_diff() {
+        let base = std::env::temp_dir().join(format!(
+            "embhub-h3-loop-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let repo = base.join("fw-repo");
+        let sessions_root = base.join("sessions");
+        let bin = base.join("fw.bin");
+        fs::create_dir_all(&repo).unwrap();
+        fs::create_dir_all(&sessions_root).unwrap();
+
+        cli_git_ok(&repo, &["init"]);
+        cli_git_ok(&repo, &["config", "user.email", "h3@embhub.local"]);
+        cli_git_ok(&repo, &["config", "user.name", "embhub-h3"]);
+
+        // 提交 A：构造异常固件
+        fs::write(repo.join("app.c"), "const char* state = \"buggy\";\n").unwrap();
+        cli_git_ok(&repo, &["add", "."]);
+        cli_git_ok(&repo, &["commit", "-m", "v1: buggy firmware"]);
+        let commit_a = cli_git_ok(&repo, &["rev-parse", "HEAD"]);
+        fs::write(&bin, b"firmware-binary-v1").unwrap();
+        let fp_a = fingerprint::collect(&repo, Some(&bin));
+
+        let store = LogStore::new(&sessions_root, 4096);
+        let sid_a = store
+            .create_session(&SessionMeta::with_fingerprint(
+                "serial:COM8@115200 8N1",
+                fp_a.clone(),
+            ))
+            .unwrap();
+        store
+            .append(
+                &sid_a,
+                &Chunk {
+                    t_mono: 100,
+                    payload: b"ERR watchdog reset\r\n",
+                },
+            )
+            .unwrap();
+        store.seal(&sid_a).unwrap();
+
+        // 提交 B：修复固件
+        fs::write(repo.join("app.c"), "const char* state = \"fixed\";\n").unwrap();
+        cli_git_ok(&repo, &["add", "."]);
+        cli_git_ok(&repo, &["commit", "-m", "v2: fixed firmware"]);
+        let commit_b = cli_git_ok(&repo, &["rev-parse", "HEAD"]);
+        fs::write(&bin, b"firmware-binary-v2").unwrap();
+        let fp_b = fingerprint::collect(&repo, Some(&bin));
+
+        let sid_b = store
+            .create_session(&SessionMeta::with_fingerprint(
+                "serial:COM8@115200 8N1",
+                fp_b.clone(),
+            ))
+            .unwrap();
+        store
+            .append(
+                &sid_b,
+                &Chunk {
+                    t_mono: 200,
+                    payload: b"OK boot complete\r\n",
+                },
+            )
+            .unwrap();
+        store.seal(&sid_b).unwrap();
+
+        // 1) 从磁盘枚举历史会话并定位异常会话对应的 commit 与 bin_hash
+        let list = embhub_core::list_sessions(&sessions_root);
+        assert_eq!(list.len(), 2);
+        let row_a = list
+            .sessions
+            .iter()
+            .find(|s| {
+                s.fingerprint
+                    .as_ref()
+                    .and_then(|f| f.collected.as_ref())
+                    .and_then(|c| c.commit.value())
+                    == Some(&commit_a)
+            })
+            .expect("必须能按 commit A 过滤出异常会话");
+        let row_b = list
+            .sessions
+            .iter()
+            .find(|s| {
+                s.fingerprint
+                    .as_ref()
+                    .and_then(|f| f.collected.as_ref())
+                    .and_then(|c| c.bin_hash.value())
+                    == fp_b.bin_hash.value()
+            })
+            .expect("必须能按 bin_hash 过滤出修复会话");
+        assert_ne!(row_a.id, row_b.id);
+        assert_eq!(
+            row_a
+                .fingerprint
+                .as_ref()
+                .unwrap()
+                .collected
+                .as_ref()
+                .unwrap()
+                .dirty
+                .value(),
+            Some(&false)
+        );
+
+        // 2) 通过 CLI git diff 查看提交 A 与提交 B 的差异
+        let repo_str = repo.display().to_string();
+        let s = |a: &[&str]| a.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+        let diff_a_json = run_git_cli(&s(&[
+            "git", "diff", "--repo", &repo_str, "--rev", &commit_a, "--json",
+        ]))
+        .unwrap();
+        let diff_b_json = run_git_cli(&s(&[
+            "git", "diff", "--repo", &repo_str, "--rev", &commit_b, "--json",
+        ]))
+        .unwrap();
+        let diff_a: serde_json::Value = serde_json::from_str(&diff_a_json).unwrap();
+        let diff_b: serde_json::Value = serde_json::from_str(&diff_b_json).unwrap();
+        assert!(
+            diff_a["diff"].as_str().unwrap().contains("+\t")
+                || diff_a["diff"]
+                    .as_str()
+                    .unwrap()
+                    .contains("+const char* state = \"buggy\";")
+        );
+        assert!(diff_b["diff"]
+            .as_str()
+            .unwrap()
+            .contains("-const char* state = \"buggy\";"));
+        assert!(diff_b["diff"]
+            .as_str()
+            .unwrap()
+            .contains("+const char* state = \"fixed\";"));
+
+        // 3) 确认仓库状态未被任何只读追溯操作改动
+        let st_json = run_git_cli(&s(&["git", "state", "--repo", &repo_str, "--json"])).unwrap();
+        let st: serde_json::Value = serde_json::from_str(&st_json).unwrap();
+        assert_eq!(st["head"].as_str(), Some(commit_b.as_str()));
+        assert_eq!(st["dirty"].as_bool(), Some(false));
+
+        fs::remove_dir_all(&base).ok();
+    }
+
+    // ---- ssh 子命令（H4）-------------------------------------------------
+
+    #[test]
+    fn ssh_cli_check_succeeds_on_local_openssh() {
+        let s = |a: &[&str]| a.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+        assert_eq!(cmd_ssh(&s(&["ssh", "check"])), ExitCode::SUCCESS);
+        let json = run_ssh_cli(&s(&["ssh", "check", "--json"])).unwrap();
+        let val: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(val["ssh_available"].as_bool(), Some(true));
+        assert_eq!(val["scp_available"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn ssh_cli_validates_arguments_and_rejects_invalid_flags() {
+        let s = |a: &[&str]| a.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+        assert_eq!(cmd_ssh(&s(&["ssh"])), ExitCode::FAILURE);
+        assert_eq!(cmd_ssh(&s(&["ssh", "exec"])), ExitCode::FAILURE);
+        assert_eq!(
+            cmd_ssh(&s(&["ssh", "exec", "--host", "127.0.0.1"])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_ssh(&s(&["ssh", "exec", "--host", "-bad", "--cmd", "uname"])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_ssh(&s(&[
+                "ssh",
+                "exec",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "0",
+                "--cmd",
+                "uname"
+            ])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_ssh(&s(&[
+                "ssh",
+                "exec",
+                "--host",
+                "127.0.0.1",
+                "--policy",
+                "off",
+                "--cmd",
+                "uname"
+            ])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_ssh(&s(&[
+                "ssh",
+                "upload",
+                "--host",
+                "127.0.0.1",
+                "--local",
+                "definitely-no-such-fw-file-9999.bin",
+                "--remote",
+                "/tmp/fw.bin"
+            ])),
+            ExitCode::FAILURE
+        );
+    }
+
+    #[test]
+    fn replay_cli_answers_spec_a6_and_supports_json_and_export() {
+        let dir = std::env::temp_dir().join(format!(
+            "embhub-cli-replay-a6-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = embhub_core::store::LogStore::new(&dir, 4096);
+        let fp = embhub_core::FirmwareFingerprint {
+            repo_root: embhub_core::FingerprintField::Value("repo".to_string()),
+            commit: embhub_core::FingerprintField::Value(
+                "0123456789abcdef0123456789abcdef01234567".to_string(),
+            ),
+            dirty: embhub_core::FingerprintField::Value(true),
+            bin_path: embhub_core::FingerprintField::Value("fw.bin".to_string()),
+            bin_hash: embhub_core::FingerprintField::Value("sha256:cafe".to_string()),
+            build_time: embhub_core::FingerprintField::Value(1_700_000_000_000),
+            chip: embhub_core::FingerprintField::Missing("none".to_string()),
+            probe_id: embhub_core::FingerprintField::Missing("none".to_string()),
+        };
+        let sid = store
+            .create_session(&embhub_core::store::SessionMeta::with_fingerprint(
+                "serial:COM9@115200",
+                fp,
+            ))
+            .unwrap();
+        store
+            .append(
+                &sid,
+                &embhub_core::store::Chunk {
+                    t_mono: 1_000_000,
+                    payload: b"TICK 1 temp=22.0C\n",
+                },
+            )
+            .unwrap();
+        store
+            .append(
+                &sid,
+                &embhub_core::store::Chunk {
+                    t_mono: 2_500_000,
+                    payload: &[b'E', b'R', b'R', 0xFF, b'\n'],
+                },
+            )
+            .unwrap();
+        store.seal(&sid).unwrap();
+
+        let csv_out = dir.join("out.csv");
+        let bin_out = dir.join("out.bin");
+        let root_s = dir.to_string_lossy().into_owned();
+        let csv_s = csv_out.to_string_lossy().into_owned();
+        let bin_s = bin_out.to_string_lossy().into_owned();
+        let s = |a: &[&str]| a.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+
+        let json_txt = run_replay_cli(&s(&[
+            "replay",
+            "--root",
+            &root_s,
+            "--session",
+            &sid.0,
+            "--parser",
+            "line_kv",
+            "--export-csv",
+            &csv_s,
+            "--export-bin",
+            &bin_s,
+            "--json",
+        ]))
+        .unwrap();
+        let val: serde_json::Value = serde_json::from_str(&json_txt).unwrap();
+        assert_eq!(val["session_id"].as_str(), Some(sid.0.as_str()));
+        assert_eq!(val["summary"]["duration_ms"].as_u64(), Some(1500));
+        assert_eq!(val["summary"]["error_frames"].as_u64(), Some(1));
+        assert_eq!(val["summary"]["ok_frames"].as_u64(), Some(1));
+        assert!(csv_out.exists() && bin_out.exists());
+
+        let human =
+            run_replay_cli(&s(&["replay", "--root", &root_s, "--session", &sid.0])).unwrap();
+        assert!(human.contains("0123456789abcdef0123456789abcdef01234567"));
+        assert!(human.contains("1500 ms"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replay_cli_rejects_missing_or_invalid_args() {
+        let s = |a: &[&str]| a.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+        assert_eq!(cmd_replay(&s(&["replay"])), ExitCode::FAILURE);
+        assert_eq!(
+            cmd_replay(&s(&["replay", "--root", "."])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_replay(&s(&[
+                "replay",
+                "--root",
+                ".",
+                "--session",
+                "s1",
+                "--parser",
+                "unknown_parser"
+            ])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_replay(&s(&[
+                "replay",
+                "--root",
+                ".",
+                "--session",
+                "s1",
+                "--parser",
+                "fixed_length"
+            ])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_replay(&s(&[
+                "replay",
+                "--root",
+                ".",
+                "--session",
+                "s1",
+                "--parser",
+                "delimited_hex",
+                "--header",
+                "abc"
+            ])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_replay(&s(&[
+                "replay",
+                "--root",
+                ".",
+                "--session",
+                "s1",
+                "--limit",
+                "0"
+            ])),
+            ExitCode::FAILURE
+        );
+    }
+
+    #[test]
+    fn project_cli_init_validate_and_inspect_roundtrip() {
+        let dir = std::env::temp_dir().join(format!(
+            "embhub-cli-proj-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("bench.embproj");
+        let file_s = file.to_string_lossy().into_owned();
+        let s = |a: &[&str]| a.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+
+        let init_json = run_project_cli(&s(&[
+            "project", "init", "--file", &file_s, "--name", "g4-bench", "--port", "COM5", "--baud",
+            "460800", "--repo", ".", "--json",
+        ]))
+        .unwrap();
+        let val: serde_json::Value = serde_json::from_str(&init_json).unwrap();
+        assert_eq!(val["name"].as_str(), Some("g4-bench"));
+        assert_eq!(val["serial"]["baud"].as_u64(), Some(460800));
+
+        assert_eq!(
+            cmd_project(&s(&["project", "validate", "--file", &file_s])),
+            ExitCode::SUCCESS
+        );
+        let human = run_project_cli(&s(&["project", "inspect", "--file", &file_s])).unwrap();
+        assert!(human.contains("g4-bench") && human.contains("COM5"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_cli_rejects_corrupt_or_missing_file() {
+        let s = |a: &[&str]| a.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
+        assert_eq!(cmd_project(&s(&["project"])), ExitCode::FAILURE);
+        assert_eq!(
+            cmd_project(&s(&[
+                "project",
+                "validate",
+                "--file",
+                "definitely-missing-file-999.embproj"
+            ])),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_project(&s(&[
+                "project",
+                "init",
+                "--file",
+                "x.embproj",
+                "--baud",
+                "0"
+            ])),
+            ExitCode::FAILURE
+        );
     }
 }
